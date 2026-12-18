@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Shell scripts are pushed to and run on Android devices; CRLF breaks them there
+*.sh text eol=lf

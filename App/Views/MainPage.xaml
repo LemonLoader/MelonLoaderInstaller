@@ -1,106 +1,94 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MelonLoader.Installer.App.Views.MainPage"
-             xmlns:local="clr-namespace:MelonLoader.Installer.App.Views"
              xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
-             xmlns:mi="http://www.aathifmahir.com/dotnet/2022/maui/icons">
+             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
+             xmlns:mi="http://www.aathifmahir.com/dotnet/2022/maui/icons"
+             x:DataType="viewmodels:MainPageViewModel"
+             x:Name="Page">
     <ContentPage.Resources>
         <ResourceDictionary>
             <toolkit:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
         </ResourceDictionary>
     </ContentPage.Resources>
-    <ListView ItemsSource="{Binding Items}"
-              HasUnevenRows="True"
-              SelectionMode="None"
-              SeparatorVisibility="None">
-        <ListView.Header>
-            <Grid x:Name="HeaderGrid"
-                  Padding="25"
-                  RowSpacing="10"
-                  RowDefinitions="2*,2*,2*,*"
-                  ColumnDefinitions="2*,*">
-                <Label Grid.Row="0"
-                       Text="LemonLoader"
-                       FontSize="Title"
-                       FontAttributes="Bold"
-                       TextColor="{StaticResource Light}" />
-                <Label Grid.Row="1"
-                       Text="Select an app to patch."
-                       FontSize="Caption"
-                       FontAttributes="Italic"
-                       Padding="5,0,0,0"
-                       TextColor="{StaticResource ExtraLight}" />
 
-                <Label x:Name="LoadingLabel"
-                       Grid.Row="3"
-                       Text="Apps are loading, please wait."
-                       FontSize="Small"
-                       FontAttributes="Bold"
-                       Padding="5,0,0,0"
-                       TextColor="{StaticResource ExtraLight}" />
-                <Button Grid.Row="0"
-                        Grid.Column="1"
-                        HorizontalOptions="EndAndExpand"
-                        Text="{mi:SegoeFluent SDCard, IconSize=Medium, IconColor={StaticResource Light}}"
-                        BorderWidth="0"
-                        BorderColor="Transparent"
-                        Command="{Binding SelectAPKButtonCommand}" />
-            </Grid>
-        </ListView.Header>
-        <ListView.ItemTemplate>
-            <DataTemplate>
-                <ViewCell>
-                    <Border Stroke="{StaticResource Dark}"
-                            Background="{StaticResource Dark}"
-                            StrokeShape="Rectangle">
-                        <Border Stroke="{StaticResource Primary}"
-                                Background="{StaticResource Primary}"
-                                StrokeShape="RoundRectangle 15,15,15,15"
-                                Padding="10"
-                                Margin="20,0,20,10">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:MainPage}}, Path=BindingContext.ItemTappedCommand}"
-                                                      CommandParameter="{Binding}" />
-                            </Border.GestureRecognizers>
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Image Grid.RowSpan="2"
-                                       Source="{Binding RawIconData, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                       Aspect="AspectFill"
-                                       HeightRequest="60"
-                                       WidthRequest="60" />
+    <RefreshView Command="{Binding RefreshCommand}"
+                 IsRefreshing="{Binding IsLoading}"
+                 RefreshColor="{StaticResource Light}">
+        <CollectionView ItemsSource="{Binding Items}"
+                        SelectionMode="None">
+            <CollectionView.Header>
+                <Grid Padding="25"
+                      RowSpacing="10"
+                      RowDefinitions="Auto,Auto,Auto"
+                      ColumnDefinitions="*,Auto">
+                    <Label Grid.Row="0"
+                           Text="LemonLoader"
+                           FontSize="Title"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource Light}" />
+                    <Label Grid.Row="1"
+                           Text="Select an app to patch."
+                           FontSize="Caption"
+                           FontAttributes="Italic"
+                           Padding="5,0,0,0"
+                           TextColor="{StaticResource ExtraLight}" />
+                    <Label Grid.Row="2"
+                           Grid.ColumnSpan="2"
+                           Text="{Binding StatusText}"
+                           IsVisible="{Binding HasStatusText}"
+                           FontSize="Small"
+                           FontAttributes="Bold"
+                           Padding="5,0,0,0"
+                           TextColor="{StaticResource ExtraLight}" />
+                    <Button Grid.Row="0"
+                            Grid.Column="1"
+                            Text="{mi:SegoeFluent SDCard, IconSize=Medium, IconColor={StaticResource Light}}"
+                            ToolTipProperties.Text="Patch an APK file"
+                            BorderWidth="0"
+                            BorderColor="Transparent"
+                            Command="{Binding SelectAPKButtonCommand}" />
+                </Grid>
+            </CollectionView.Header>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="utils:UnityApplicationFinder+Data">
+                    <Border Style="{StaticResource Card}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding BindingContext.ItemTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                                                  CommandParameter="{Binding}" />
+                        </Border.GestureRecognizers>
+                        <Grid RowDefinitions="Auto,Auto"
+                              ColumnDefinitions="100,*">
+                            <Image Grid.RowSpan="2"
+                                   Source="{Binding RawIconData, Mode=OneTime, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                                   Aspect="AspectFill"
+                                   HeightRequest="60"
+                                   WidthRequest="60" />
 
-                                <Label Grid.Column="1"
-                                       LineBreakMode="HeadTruncation">
-                                    <Label.FormattedText>
-                                        <FormattedString>
-                                            <Span Text="{Binding AppName}"
-                                                  TextColor="{StaticResource Light}"
-                                                  FontAttributes="Bold" />
-                                            <Span Text="{Binding StatusString}"
-                                                  TextColor="{StaticResource ExtraLight}" />
-                                        </FormattedString>
-                                    </Label.FormattedText>
-                                </Label>
+                            <Label Grid.Column="1"
+                                   LineBreakMode="TailTruncation">
+                                <Label.FormattedText>
+                                    <FormattedString>
+                                        <Span Text="{Binding AppName, Mode=OneTime}"
+                                              TextColor="{StaticResource Light}"
+                                              FontAttributes="Bold" />
+                                        <Span Text="{Binding StatusString, Mode=OneTime}"
+                                              TextColor="{StaticResource ExtraLight}" />
+                                    </FormattedString>
+                                </Label.FormattedText>
+                            </Label>
 
-                                <Label Grid.Row="1"
-                                       Grid.Column="1"
-                                       Text="{Binding PackageName}"
-                                       FontAttributes="Italic"
-                                       LineBreakMode="TailTruncation" />
-                            </Grid>
-                        </Border>
+                            <Label Grid.Row="1"
+                                   Grid.Column="1"
+                                   Text="{Binding PackageName, Mode=OneTime}"
+                                   FontAttributes="Italic"
+                                   LineBreakMode="TailTruncation" />
+                        </Grid>
                     </Border>
-                </ViewCell>
-            </DataTemplate>
-        </ListView.ItemTemplate>
-    </ListView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </RefreshView>
 </ContentPage>

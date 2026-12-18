@@ -1,4 +1,3 @@
-﻿using MelonLoader.Installer.App.Utils;
 using MelonLoader.Installer.App.Views;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
@@ -7,34 +6,52 @@ namespace MelonLoader.Installer.App.ViewModels;
 
 public class PermissionSetupPageViewModel : BindableObject
 {
-    public ObservableCollection<RequiredPermission> Permissions { get; protected set; } = [];
+    public ObservableCollection<RequiredPermission> Permissions { get; } = [];
 
     public ICommand ItemTappedCommand { get; }
     public ICommand ContinueTappedCommand { get; }
 
+    public bool AllGranted => Permissions.All(p => p.IsGranted);
+
+    public string Summary => AllGranted
+        ? "Everything is set up. You're ready to patch."
+        : "LemonLoader needs these before it can patch apps. Tap each one, allow it in the settings screen that opens, then come back.";
+
+    public string ContinueText => AllGranted ? "Continue" : "Skip for Now";
+
     public PermissionSetupPageViewModel()
     {
-        ItemTappedCommand = new Command<RequiredPermission>(OnItemTapped);
+        ItemTappedCommand = new Command<RequiredPermission>(async p => await OnItemTapped(p));
         ContinueTappedCommand = new Command(OnContinueTapped);
 
-        Permissions.Add(new(AndroidPermissionHandler.HasAccessToAllFiles)
-        {
-            Name = "Manage All Files Permission",
-            Description = "Required to access storage data during patching.",
-            Request = AndroidPermissionHandler.TryGetAccessToAllFiles,
-        });
+        foreach (PermissionKind kind in PermissionService.Required)
+            Permissions.Add(new RequiredPermission(kind));
 
-        Permissions.Add(new(AndroidPermissionHandler.CanInstallUnknownSources)
-        {
-            Name = "Allow Unknown Sources",
-            Description = "Required to install the patched game.",
-            Request = AndroidPermissionHandler.TryGetInstallUnknownSources,
-        });
+        PermissionService.PermissionsChanged += () => MainThread.BeginInvokeOnMainThread(Refresh);
+        Refresh();
     }
 
-    private void OnItemTapped(RequiredPermission item)
+    public void Refresh()
     {
-        item.Request?.Invoke();
+        bool wasAllGranted = AllGranted;
+
+        foreach (RequiredPermission permission in Permissions)
+            permission.Refresh();
+
+        OnPropertyChanged(nameof(AllGranted));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(ContinueText));
+
+        if (!wasAllGranted && AllGranted && Permissions.Count > 0)
+            AppLog.Info("All required permissions granted");
+    }
+
+    private static async Task OnItemTapped(RequiredPermission item)
+    {
+        if (item.IsGranted)
+            return;
+
+        await PermissionService.RequestAsync(item.Kind);
     }
 
     private void OnContinueTapped()
@@ -42,28 +59,46 @@ public class PermissionSetupPageViewModel : BindableObject
         Shell.Current.GoToTabOnFirst(nameof(MainPage));
     }
 
-    public class RequiredPermission
+    public class RequiredPermission(PermissionKind kind) : BindableObject
     {
-        public string Name { get; set; }
-        public string Description { get; set; }
+        private bool _isGranted;
 
-        public Action Request { get; set; }
-        public Func<bool>? DoneCheck { get; set; }
+        public PermissionKind Kind { get; } = kind;
 
-        #region UI Bindings
-
-        private bool _doneCheck = false;
-        public Color ButtonBackgroundColor => _doneCheck ? (Color)Application.Current!.Resources["Dark"] : (Color)Application.Current!.Resources["Light"];
-        public string ButtonText => _doneCheck ? "Already Setup" : "Press to Setup";
-
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
-        public RequiredPermission(Func<bool>? doneCheck = null)
+        public string Name => Kind switch
         {
-            DoneCheck = doneCheck;
-            _doneCheck = DoneCheck?.Invoke() ?? false;
-        }
-#pragma warning restore CS8618
+            PermissionKind.AllFilesAccess => "All Files Access",
+            PermissionKind.LegacyStorage => "Storage Access",
+            PermissionKind.InstallPackages => "Install Unknown Apps",
+            _ => Kind.ToString(),
+        };
 
-        #endregion
+        public string Description => Kind switch
+        {
+            PermissionKind.AllFilesAccess or PermissionKind.LegacyStorage => "Lets LemonLoader read the game's files and save patched APKs, backups and logs in a folder you can open.",
+            PermissionKind.InstallPackages => "Lets LemonLoader install the patched game (and restore the original).",
+            _ => "",
+        };
+
+        public bool IsGranted
+        {
+            get => _isGranted;
+            private set
+            {
+                if (_isGranted == value)
+                    return;
+                _isGranted = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ButtonText));
+                OnPropertyChanged(nameof(ButtonBackgroundColor));
+                OnPropertyChanged(nameof(ButtonTextColor));
+            }
+        }
+
+        public string ButtonText => IsGranted ? "✓ Granted" : "Grant Permission";
+        public Color ButtonBackgroundColor => (Color)Application.Current!.Resources[IsGranted ? "Dark" : "Light"];
+        public Color ButtonTextColor => (Color)Application.Current!.Resources[IsGranted ? "ExtraLight" : "Primary"];
+
+        public void Refresh() => IsGranted = PermissionService.IsGranted(Kind);
     }
 }

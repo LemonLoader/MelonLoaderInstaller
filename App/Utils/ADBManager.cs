@@ -1,189 +1,224 @@
-﻿using AdvancedSharpAdbClient.Models;
 using AdvancedSharpAdbClient;
-using AdvancedSharpAdbClient.Receivers;
-using System.Reflection;
-using AdvancedSharpAdbClient.Exceptions;
 using AdvancedSharpAdbClient.DeviceCommands;
+using AdvancedSharpAdbClient.Exceptions;
+using AdvancedSharpAdbClient.Models;
+using AdvancedSharpAdbClient.Receivers;
 using MelonLoader.Installer.Core;
 using System.Diagnostics;
-using Microsoft.Extensions.Logging;
 
 namespace MelonLoader.Installer.App.Utils;
 
-internal static partial class ADBManager
+/// <summary>
+/// Talks to an Android device over ADB (Windows only).
+/// </summary>
+internal static class ADBManager
 {
-    public static Action? OnPrimaryDeviceChanged { get; set; } = null;
+    private const string ListingToolDevicePath = "/data/local/tmp/melonapplisting.dex";
+    private const string CopyScriptDevicePath = "/data/local/tmp/lemon_copy_util.sh";
 
+    public static event Action? PrimaryDeviceChanged;
+
+    private static readonly object _initLock = new();
     private static AdbClient? _adbClient;
     private static DeviceData? _deviceData;
 
-    private static bool _initialized;
-    private static bool _listingToolInstalled;
     private static bool _copyingToolInstalled;
 
-    private static string _baseDir = Path.GetDirectoryName(Assembly.GetEntryAssembly()!.Location)!;
+    private static string _baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     private static string? _adbExePath;
 
-    public static void Initialize()
+    public static bool HasPrimaryDevice => _deviceData != null;
+
+    private static AdbClient Client
     {
-        // we are probably inside AppX where the resources dir isnt at
-        if (!Directory.Exists(Path.Combine(_baseDir, "Resources")))
-            _baseDir = Path.GetDirectoryName(_baseDir)!;
-
-        _adbExePath = Path.Combine(_baseDir, "Resources", "platform-tools", "adb.exe");
-
-        if (!AdbServer.Instance.GetStatus().IsRunning)
+        get
         {
-            AdbServer server = new();
-            StartServerResult result = server.StartServer(_adbExePath, false);
-            if (result != StartServerResult.Started)
-                Debug.WriteLine("Unable to start ADB server.");
+            EnsureInitialized();
+            return _adbClient!;
         }
+    }
 
-        _adbClient = new();
-        _initialized = true;
+    private static void EnsureInitialized()
+    {
+        lock (_initLock)
+        {
+            if (_adbClient != null)
+                return;
+
+            // we are probably inside AppX where the resources dir isnt at
+            if (!Directory.Exists(Path.Combine(_baseDir, "Resources")))
+                _baseDir = Path.GetDirectoryName(_baseDir)!;
+
+            _adbExePath = Path.Combine(_baseDir, "Resources", "platform-tools", "adb.exe");
+
+            try
+            {
+                if (!AdbServer.Instance.GetStatus().IsRunning)
+                {
+                    StartServerResult result = new AdbServer().StartServer(_adbExePath, false);
+                    AppLog.Info($"ADB server start: {result}");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error($"Unable to start the ADB server from {_adbExePath}", ex);
+            }
+
+            _adbClient = new AdbClient();
+        }
     }
 
     public static void SetPrimaryDevice(DeviceData data)
     {
         _deviceData = data;
-        _listingToolInstalled = false;
-        OnPrimaryDeviceChanged?.Invoke();
+        _copyingToolInstalled = false;
+        AppLog.Info($"Primary ADB device set to {data.Model} ({data.Serial})");
+        PrimaryDeviceChanged?.Invoke();
+    }
+
+    public static string DescribePrimaryDevice()
+    {
+        if (_deviceData is not DeviceData device)
+            return "none";
+
+        string android = TryGetProp(device, "ro.build.version.release");
+        string api = TryGetProp(device, "ro.build.version.sdk");
+        return $"{device.Model} ({device.Serial}), Android {android} (API {api})";
     }
 
     public static IEnumerable<DeviceData> GetDevices()
     {
-        if (!_initialized)
-            Initialize();
-
-        return _adbClient?.GetDevices() ?? Enumerable.Empty<DeviceData>();
-    }
-
-    public static bool IsArm64(DeviceData deviceData)
-    {
-        ConsoleOutputReceiver receiver = new();
-        _adbClient?.ExecuteRemoteCommand("getprop ro.product.cpu.abilist64", deviceData, receiver);
-        string output = receiver.ToString();
-        if (output.Contains("arm64-v8a"))
-            return true;
-
-        return false;
-    }
-
-    public static async Task InstallAPK(string apkPath)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        using FileStream stream = File.OpenRead(apkPath);
-        await _adbClient.InstallAsync(_deviceData.Value, stream);
-    }
-
-    public static async Task InstallMultipleAPKs(string baseApkPath, string[] splitApks)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        using FileStream baseApkStream = File.OpenRead(baseApkPath);
-
-        var splitStreams = splitApks.Select(File.OpenRead);
-
-        await _adbClient.InstallMultipleAsync(_deviceData.Value, baseApkStream, splitStreams);
-
-        foreach (var stream in splitStreams)
-            await stream.DisposeAsync();
-    }
-
-    public static async Task UninstallPackage(string packageName)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        await _adbClient.UninstallAsync(_deviceData.Value, packageName);
-    }
-
-    public static void InstallAppListingTool()
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        string toolPath = Path.Combine(_baseDir, "Resources", "melonapplisting.dex");
-        using SyncService service = new(_deviceData.Value);
-        using FileStream stream = File.OpenRead(toolPath);
-        service.Push(stream, "/data/local/tmp/melonapplisting.dex", UnixFileStatus.AccessPermissions, DateTimeOffset.Now, null);
-        _listingToolInstalled = true;
-    }
-
-    public static void UninstallAppListingTool()
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        string path = "/data/local/tmp/melonapplisting.dex";
-        _adbClient.ExecuteRemoteCommand($"rm {path}", _deviceData.Value);
-        _listingToolInstalled = false;
-    }
-
-    public static void InstallCopyScript()
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        string toolPath = Path.Combine(_baseDir, "Resources", "lemon_copy_util.sh");
-        using SyncService service = new(_deviceData.Value);
-        using FileStream stream = File.OpenRead(toolPath);
-        service.Push(stream, "/data/local/tmp/lemon_copy_util.sh", UnixFileStatus.AccessPermissions, DateTimeOffset.Now, null);
-        _adbClient.ExecuteRemoteCommand("chmod +x /data/local/tmp/lemon_copy_util.sh", _deviceData.Value);
-        _copyingToolInstalled = true;
-    }
-
-    public static async Task TryMoveUsingScript(string source, string dest)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        if (!_copyingToolInstalled)
-            InstallCopyScript();
-
-        LineReceiver rc = new();
-        await _adbClient.ExecuteRemoteCommandAsync($"/system/bin/sh /data/local/tmp/lemon_copy_util.sh \"{source}\" \"{dest}\"", _deviceData.Value, rc);
-    }
-
-    public static async Task PullFileToPath(string devicePath, string destinationPath)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
         try
         {
-            using SyncService service = new(_deviceData.Value);
-            using FileStream stream = File.OpenWrite(destinationPath);
-            await service.PullAsync(devicePath, stream, null);
+            return Client.GetDevices();
         }
-        catch (AdbException)
+        catch (Exception ex)
         {
-            // likely a file not found
+            AppLog.Error("Failed to list ADB devices", ex);
+            return [];
+        }
+    }
+
+    public static bool IsArm64(DeviceData deviceData) => TryGetProp(deviceData, "ro.product.cpu.abilist64").Contains("arm64-v8a");
+
+    private static string TryGetProp(DeviceData device, string prop)
+    {
+        try
+        {
+            ConsoleOutputReceiver receiver = new();
+            Client.ExecuteRemoteCommand($"getprop {prop}", device, receiver);
+            return receiver.ToString().Trim();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning($"getprop {prop} failed: {ex.Message}");
+            return "unknown";
+        }
+    }
+
+    private static DeviceData RequireDevice() => _deviceData ?? throw new InvalidOperationException("No ADB device selected. Pick one in the ADB Devices tab.");
+
+    public static async Task InstallAPKs(string[] apks, CancellationToken cancellationToken = default)
+    {
+        DeviceData device = RequireDevice();
+
+        string baseApk = apks.FirstOrDefault(a => Path.GetFileName(a) == "base.apk") ?? apks[0];
+        string[] splits = apks.Where(a => a != baseApk).ToArray();
+
+        List<FileStream> streams = [];
+        try
+        {
+            FileStream baseStream = File.OpenRead(baseApk);
+            streams.Add(baseStream);
+
+            if (splits.Length == 0)
+            {
+                await Client.InstallAsync(device, baseStream, cancellationToken: cancellationToken);
+                return;
+            }
+
+            FileStream[] splitStreams = splits.Select(File.OpenRead).ToArray();
+            streams.AddRange(splitStreams);
+            await Client.InstallMultipleAsync(device, baseStream, splitStreams, cancellationToken: cancellationToken);
+        }
+        finally
+        {
+            foreach (FileStream stream in streams)
+                await stream.DisposeAsync();
+        }
+    }
+
+    public static async Task UninstallPackage(string packageName, CancellationToken cancellationToken = default)
+    {
+        await Client.UninstallAsync(RequireDevice(), packageName, cancellationToken);
+    }
+
+    public static async Task<bool> IsPackageInstalled(string packageName)
+    {
+        ConsoleOutputReceiver receiver = new();
+        await Client.ExecuteRemoteCommandAsync($"pm path {packageName}", RequireDevice(), receiver);
+        return receiver.ToString().Contains("package:");
+    }
+
+    private static void PushResource(string resourceName, string devicePath)
+    {
+        DeviceData device = RequireDevice();
+        string toolPath = Path.Combine(_baseDir, "Resources", resourceName);
+        using SyncService service = new(device);
+        using FileStream stream = File.OpenRead(toolPath);
+        service.Push(stream, devicePath, UnixFileStatus.AccessPermissions, DateTimeOffset.Now, null);
+    }
+
+    /// <summary>
+    /// Moves a directory on the device using the copy script, returning its output.
+    /// </summary>
+    public static async Task<string> TryMoveUsingScript(string source, string dest)
+    {
+        DeviceData device = RequireDevice();
+
+        if (!_copyingToolInstalled)
+        {
+            PushResource("lemon_copy_util.sh", CopyScriptDevicePath);
+            await Client.ExecuteRemoteCommandAsync($"chmod +x {CopyScriptDevicePath}", device);
+            _copyingToolInstalled = true;
+        }
+
+        ConsoleOutputReceiver receiver = new();
+        await Client.ExecuteRemoteCommandAsync($"/system/bin/sh {CopyScriptDevicePath} \"{source}\" \"{dest}\"", device, receiver);
+        return receiver.ToString().Trim();
+    }
+
+    /// <summary>
+    /// Pulls one file. Throws if it can't, since callers rely on the file existing afterwards.
+    /// </summary>
+    public static async Task PullFileToPath(string devicePath, string destinationPath, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using SyncService service = new(RequireDevice());
+            await using FileStream stream = File.Create(destinationPath);
+            await service.PullAsync(devicePath, stream, null, cancellationToken: cancellationToken);
+        }
+        catch (AdbException ex)
+        {
+            throw new IOException($"Failed to pull {devicePath} from the device: {ex.Message}", ex);
         }
     }
 
     public static async Task PullDirectoryToPath(string deviceFolderPath, string destinationFolderPath, bool stripIl2cpp = false, IPatchLogger? logger = null)
     {
-        if (_deviceData == null || _adbClient == null)
-            return;
+        Directory.CreateDirectory(destinationFolderPath);
 
-        if (!Directory.Exists(destinationFolderPath))
-            Directory.CreateDirectory(destinationFolderPath);
-
-        logger?.Log($"Working in {deviceFolderPath}");
+        logger?.Debug($"Pulling [ {deviceFolderPath} ]");
 
         try
         {
             await CallADBDirect($"pull \"{deviceFolderPath}\" \"{destinationFolderPath}\"");
         }
-        catch (AdbException ex)
+        catch (AdbException ex) when (ex.Message.Contains("No such file or directory"))
         {
-            if (!ex.Message.Contains("No such file or directory"))
-                throw;
+            logger?.Debug($"{deviceFolderPath} does not exist, nothing to back up");
+            return;
         }
 
         if (stripIl2cpp)
@@ -191,116 +226,90 @@ internal static partial class ADBManager
             // assumes we're working on an Android data folder
             string path = Path.Combine(destinationFolderPath, Path.GetFileName(deviceFolderPath).TrimEnd('/'));
 
-            string il2Folder = Path.Combine(path, "files", "il2cpp");
-            if (Directory.Exists(il2Folder))
-                Directory.Delete(il2Folder, true);
-
             // unity creates a "il2cpp_tmp" folder when the il2cpp folder can't be accessed (which happens with this pull/push cycle for some reason)
-            il2Folder = Path.Combine(path, "files", "il2cpp_tmp");
-            if (Directory.Exists(il2Folder))
-                Directory.Delete(il2Folder, true);
-        }
-    }
-
-    public static async Task PushDirectoryToDevice(string sourceFolderPath, string deviceFolderPath, IPatchLogger? logger = null)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        if (!Directory.Exists(sourceFolderPath))
-            return;
-
-        logger?.Log($"Pushing {sourceFolderPath}");
-
-        for (int i = 0; i < 5; i++)
-        {
-            try
+            foreach (string folder in new[] { "il2cpp", "il2cpp_tmp" })
             {
-                await CallADBDirect($"push --sync \"{sourceFolderPath}\" \"{deviceFolderPath}\"");
-                break;
-            }
-            catch (AdbException ex)
-            {
-                // keep retrying if its a mkdir issue, it resolves itself
-                if (ex.Message.Contains("secure_mkdirs failed"))
-                {
-                    logger?.Log("mkdir error; retrying");
-                    i--;
-                }
-                else
-                    logger?.Log($"Failed to push {sourceFolderPath}\n{ex}");
+                string il2Folder = Path.Combine(path, "files", folder);
+                if (Directory.Exists(il2Folder))
+                    Directory.Delete(il2Folder, true);
             }
         }
     }
 
-    public static async Task AttemptPermissionReset(string path)
-    {
-        if (_deviceData == null || _adbClient == null)
-            return;
-
-        await _adbClient.ExecuteShellCommandAsync(_deviceData.Value, $"find \"{path}\" -type d -exec chmod 760 {{}} \\; -o -type f -exec chmod 660 {{}} \\;");
-    }
-
+    /// <summary>
+    /// Runs adb.exe directly for operations the client library doesn't cover well (recursive pull/push).
+    /// </summary>
     private static async Task CallADBDirect(string command)
     {
-        if (_deviceData == null || _adbClient == null)
-            return;
+        DeviceData device = RequireDevice();
+        EnsureInitialized();
 
-        Process proc = new()
+        using Process proc = new()
         {
             StartInfo = new()
             {
                 FileName = _adbExePath,
-                Arguments = $"-s {_deviceData!.Value.Serial} {command}",
+                Arguments = $"-s {device.Serial} {command}",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 CreateNoWindow = true
             }
         };
 
         proc.Start();
+
+        // Read both streams while the process runs; reading after exit deadlocks once a pipe buffer fills up.
+        Task<string> stdout = proc.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
 
         if (proc.ExitCode != 0)
-            throw new AdbException(await proc.StandardOutput.ReadToEndAsync());
+            throw new AdbException($"adb {command} exited with {proc.ExitCode}: {(await stderr).Trim()} {(await stdout).Trim()}".Trim());
     }
 
     const string LISTING_TOOL_SPLIT = "-----------------------------------";
     const string LISTING_TOOL_DNS = "DEVICE_NOT_SUPPORTED";
     public static List<UnityApplicationFinder.Data> GetAppDatasFromListingTool()
     {
-        if (_deviceData == null || _adbClient == null)
+        if (_deviceData is not DeviceData device)
             return [];
 
-        if (!_listingToolInstalled)
-            InstallAppListingTool();
+        PushResource("melonapplisting.dex", ListingToolDevicePath);
 
         LineReceiver receiver = new();
-        _adbClient?.ExecuteRemoteCommand("/system/bin/app_process -Djava.class.path=\"/data/local/tmp/melonapplisting.dex\" /system/bin --nice-name=NativeAppListing com.melonloader.nativeapplisting.Core", _deviceData.Value, receiver);
+        try
+        {
+            Client.ExecuteRemoteCommand($"/system/bin/app_process -Djava.class.path=\"{ListingToolDevicePath}\" /system/bin --nice-name=NativeAppListing com.melonloader.nativeapplisting.Core", device, receiver);
+        }
+        finally
+        {
+            Client.ExecuteRemoteCommand($"rm {ListingToolDevicePath}", device);
+        }
 
         if (receiver.Listings.Count <= 0 || receiver.Listings[0] == LISTING_TOOL_DNS || receiver.Listings[0] != LISTING_TOOL_SPLIT)
+        {
+            AppLog.Warning($"App listing tool returned no usable output: {string.Join(" | ", receiver.Listings.Take(3))}");
             return [];
+        }
 
         List<UnityApplicationFinder.Data> datas = [];
         for (int i = 0; i < receiver.Listings.Count; i++)
         {
-            if (receiver.Listings[i] == LISTING_TOOL_SPLIT)
+            if (receiver.Listings[i] != LISTING_TOOL_SPLIT)
+                continue;
+
+            try
             {
-                i++; // go to AppName
-                string appName = receiver.Listings[i].ToString();
+                string appName = receiver.Listings[++i];
+                string packageName = receiver.Listings[++i];
 
-                i++; // go to PackageName
-                string packageName = receiver.Listings[i].ToString();
-
-                i++; // go to Status
-                UnityApplicationFinder.Status status = Enum.Parse<UnityApplicationFinder.Status>(receiver.Listings[i], true);
-
-                if (packageName!.IsBad())
+                UnityApplicationFinder.Status status = Enum.Parse<UnityApplicationFinder.Status>(receiver.Listings[++i], true);
+                if (packageName.IsBad())
                     status = UnityApplicationFinder.Status.Unsupported;
 
-                i++; // go to RawIconData
-                byte[] iconData = Convert.FromBase64String(receiver.Listings[i]);
-                
+                byte[] iconData = Convert.FromBase64String(receiver.Listings[++i]);
+
                 i++; // rest are apk paths
                 List<string> apkPaths = [];
                 while (i < receiver.Listings.Count && receiver.Listings[i] != LISTING_TOOL_SPLIT)
@@ -311,14 +320,15 @@ internal static partial class ADBManager
 
                 apkPaths.Reverse(); // apparently the java code causes a flipped list of apks; i presume i just misunderstood the api
 
-                i--; // go back so this process can run again
-
-                UnityApplicationFinder.Data data = new(appName, packageName, status, UnityApplicationFinder.Source.ADB, [.. apkPaths], iconData);
-                datas.Add(data);
+                datas.Add(new(appName, packageName, status, UnityApplicationFinder.Source.ADB, [.. apkPaths], iconData));
             }
-        }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or ArgumentOutOfRangeException)
+            {
+                AppLog.Warning($"Skipping malformed app listing entry near line {i}: {ex.Message}");
+            }
 
-        UninstallAppListingTool();
+            i--; // go back so the next split marker is seen
+        }
 
         return datas;
     }

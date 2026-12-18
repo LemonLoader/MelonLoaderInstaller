@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net8.0-android</TargetFrameworks>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net8.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks>net10.0-android</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
 		<OutputType>Exe</OutputType>
 		<RootNamespace>MelonLoader.Installer.App</RootNamespace>
 		<UseMaui>true</UseMaui>
@@ -11,60 +11,43 @@
 		<Nullable>enable</Nullable>
 
 		<!-- Display name -->
-		<ApplicationTitle>MelonLoader.Installer.App</ApplicationTitle>
+		<ApplicationTitle>MelonLoader Installer</ApplicationTitle>
 
 		<!-- App Identifier -->
-		<ApplicationId>com.lavagang.melonloader.installer.app</ApplicationId>
+		<ApplicationId>com.lavagang.melonloader.installer</ApplicationId>
 		<ApplicationIdGuid>fc3874cc-ee0f-4ebb-b248-5d88ddfd5fcb</ApplicationIdGuid>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+		<ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
 
-		<WindowsPackageType Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">None</WindowsPackageType>
+		<!-- Compile XAML bindings so binding mistakes show up as build errors instead of silently failing at runtime -->
+		<MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
+	</PropertyGroup>
 
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
-		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
-		<Title></Title>
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<SupportedOSPlatformVersion>27.0</SupportedOSPlatformVersion>
+		<AndroidPackageFormat>apk</AndroidPackageFormat>
+		<!-- Signing is only enabled when the keystore and its password are available, so contributors can build without it -->
+		<AndroidKeyStore Condition="'$(LEMON_KEYSTORE_PASS)' != '' And Exists('$(MSBuildProjectDirectory)\meloninstaller.keystore')">True</AndroidKeyStore>
 		<AndroidSigningKeyStore>meloninstaller.keystore</AndroidSigningKeyStore>
+		<AndroidSigningStorePass>env:LEMON_KEYSTORE_PASS</AndroidSigningStorePass>
+		<AndroidSigningKeyAlias>melon</AndroidSigningKeyAlias>
+		<AndroidSigningKeyPass>env:LEMON_KEYSTORE_PASS</AndroidSigningKeyPass>
 	</PropertyGroup>
 
-	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net8.0-android|AnyCPU'">
-	  <ApplicationTitle>MelonLoader Installer</ApplicationTitle>
-	  <ApplicationId>com.lavagang.melonloader.installer</ApplicationId>
-	  <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-	  <AndroidKeyStore>True</AndroidKeyStore>
-	  <SupportedOSPlatformVersion>27.0</SupportedOSPlatformVersion>
-	  <EmbedAssembliesIntoApk>False</EmbedAssembliesIntoApk>
-	  <AndroidSigningStorePass>env:LEMON_KEYSTORE_PASS</AndroidSigningStorePass>
-	  <AndroidSigningKeyAlias>melon</AndroidSigningKeyAlias>
-	  <AndroidSigningKeyPass>env:LEMON_KEYSTORE_PASS</AndroidSigningKeyPass>
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<EmbedAssembliesIntoApk>False</EmbedAssembliesIntoApk>
 	</PropertyGroup>
 
-	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net8.0-windows10.0.19041.0|AnyCPU'">
-	  <ApplicationTitle>MelonLoader Installer</ApplicationTitle>
-	  <ApplicationId>com.lavagang.melonloader.installer</ApplicationId>
-	  <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<RunAOTCompilation>False</RunAOTCompilation>
 	</PropertyGroup>
 
-	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Release|net8.0-android|AnyCPU'">
-	  <ApplicationTitle>MelonLoader Installer</ApplicationTitle>
-	  <ApplicationId>com.lavagang.melonloader.installer</ApplicationId>
-	  <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-	  <SupportedOSPlatformVersion>27.0</SupportedOSPlatformVersion>
-	  <AndroidKeyStore>True</AndroidKeyStore>
-	  <AndroidPackageFormat>apk</AndroidPackageFormat>
-	  <RunAOTCompilation>False</RunAOTCompilation>
-	  <AndroidSigningStorePass>env:LEMON_KEYSTORE_PASS</AndroidSigningStorePass>
-	  <AndroidSigningKeyAlias>melon</AndroidSigningKeyAlias>
-	  <AndroidSigningKeyPass>env:LEMON_KEYSTORE_PASS</AndroidSigningKeyPass>
-	</PropertyGroup>
-
-	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Release|net8.0-windows10.0.19041.0|AnyCPU'">
-	  <ApplicationTitle>MelonLoader Installer</ApplicationTitle>
-	  <ApplicationId>com.lavagang.melonloader.installer</ApplicationId>
-	  <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<WindowsPackageType>None</WindowsPackageType>
+		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -90,7 +73,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Remove="Platforms\Android\Resources\xml\provider_paths.xml" />
 	  <None Remove="Resources\Images\placeholder_icon.png" />
 	</ItemGroup>
 
@@ -99,16 +81,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="AathifMahir.Maui.MauiIcons.Fluent" Version="3.0.0" />
-		<PackageReference Include="AathifMahir.Maui.MauiIcons.SegoeFluent" Version="3.0.0" />
+		<PackageReference Include="AathifMahir.Maui.MauiIcons.SegoeFluent" Version="6.0.0" />
 		<PackageReference Include="AdvancedSharpAdbClient" Version="3.3.12" />
 		<PackageReference Include="AssetRipper.Primitives" Version="3.1.2" />
-		<PackageReference Include="CommunityToolkit.Maui" Version="9.0.2" />
-		<PackageReference Include="CommunityToolkit.Maui.Markup" Version="4.0.0" />
+		<PackageReference Include="CommunityToolkit.Maui" Version="16.0.0" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-		<PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="$(MauiVersion)" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-		<PackageReference Include="System.Drawing.Common" Version="8.0.10" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -131,6 +109,6 @@
 	</ItemGroup>
 
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android'">
-	  <Exec Command="XCOPY &quot;$(SolutionDir)Resources\WindowsResources&quot; &quot;$(TargetDir)\Resources\&quot; /S /Y" />
+	  <Exec Command="XCOPY &quot;$(MSBuildProjectDirectory)\..\Resources\WindowsResources&quot; &quot;$(TargetDir)\Resources\&quot; /S /Y" />
 	</Target>
 </Project>

@@ -4,17 +4,15 @@
              x:Class="MelonLoader.Installer.App.Views.PatchAppPage"
              xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
              xmlns:local="clr-namespace:MelonLoader.Installer.App.Views"
-             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels">
+             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
+             x:DataType="viewmodels:PatchAppPageViewModel">
 
     <ContentPage.Resources>
         <ResourceDictionary>
             <toolkit:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
         </ResourceDictionary>
     </ContentPage.Resources>
-
-    <ContentPage.BindingContext>
-        <viewmodels:PermissionSetupPageViewModel />
-    </ContentPage.BindingContext>
 
     <Grid RowDefinitions="Auto, Auto, Auto, *">
         <Label Grid.Row="0"
@@ -25,6 +23,7 @@
                Padding="25" />
         <Border Grid.Row="1"
                 x:Name="AppDisplay"
+                x:DataType="utils:UnityApplicationFinder+Data"
                 Stroke="{StaticResource Primary}"
                 Background="{StaticResource Primary}"
                 StrokeShape="RoundRectangle 15,15,15,15"
@@ -46,7 +45,7 @@
                        WidthRequest="60" />
 
                 <Label Grid.Column="1"
-                       LineBreakMode="HeadTruncation">
+                       LineBreakMode="TailTruncation">
                     <Label.FormattedText>
                         <FormattedString>
                             <Span Text="{Binding AppName}"
@@ -72,8 +71,7 @@
                 Padding="10"
                 Margin="20,0,20,10">
             <Border.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:PatchAppPage}}, Path=BindingContext.PatchTappedCommand}"
-                                      CommandParameter="{Binding}" />
+                <TapGestureRecognizer Command="{Binding PatchTappedCommand}" />
             </Border.GestureRecognizers>
 
             <Label Text="Patch"
@@ -93,8 +91,7 @@
                      Padding="10"
                      Margin="20,0,20,10">
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:PatchAppPage}}, Path=BindingContext.CustomPatchCommand}"
-                                          CommandParameter="{Binding}" />
+                    <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
                 </Border.GestureRecognizers>
 
                 <Label Text="Add or Remove Custom Patches"
@@ -110,8 +107,7 @@
                      Padding="10"
                      Margin="20,0,20,10">
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:PatchAppPage}}, Path=BindingContext.PatchLocalTappedCommand}"
-                                          CommandParameter="{Binding}" />
+                    <TapGestureRecognizer Command="{Binding PatchLocalTappedCommand}" />
                 </Border.GestureRecognizers>
 
                 <Label Text="Patch with Local Unity Dependencies"
@@ -127,8 +123,7 @@
                      Padding="10"
                      Margin="20,0,20,10">
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:PatchAppPage}}, Path=BindingContext.RestoreTappedCommand}"
-                                          CommandParameter="{Binding}" />
+                    <TapGestureRecognizer Command="{Binding RestoreTappedCommand}" />
                 </Border.GestureRecognizers>
 
                 <Label Text="Restore Unpatched APK"

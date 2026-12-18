@@ -1,225 +1,242 @@
-﻿#if ANDROID
-using Android.App;
+using MelonLoader.Installer.Core;
+
+#if ANDROID
 using Android.Content;
 using Android.Content.PM;
-using AndroidX.Activity.Result;
+using MelonLoader.Installer.App.Platforms.Android;
 #endif
-
-using MelonLoader.Installer.Core;
 
 namespace MelonLoader.Installer.App.Utils;
 
-public class APKInstaller
+/// <summary>
+/// Replaces an installed app with the APKs in a directory: uninstalls the existing copy (its signature differs from
+/// the patched one) and installs the new APKs. Uses PackageInstaller on Android and ADB on Windows.
+/// </summary>
+public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger logger)
 {
-    public static APKInstaller Current { get; private set; }
+    private const int MaxAttempts = 3;
 
-    private UnityApplicationFinder.Data _data;
+    /// <summary>
+    /// How long to wait for the system installer to report back. Generous, since it includes the user reading
+    /// the confirmation dialog, but bounded so a missing callback can't hang the patch forever.
+    /// </summary>
+    private static readonly TimeSpan ResultTimeout = TimeSpan.FromMinutes(5);
 
-    private IPatchLogger _logger;
-    
-    private string? _apkDirectory;
+    private readonly UnityApplicationFinder.Data _data = data;
+    private readonly IPatchLogger _logger = logger;
 
-    private Func<Task>? _next;
-    private bool _successful = false;
-
-#if ANDROID
-    private int _installLoopCount;
-    private int _uninstallLoopCount;
-
-    private TaskCompletionSource<bool>? _packageChangeCompletionSource;
-    private PackageChangeReceiver? _packageChangeReceiver;
-
-    public void SetPackageChangeCompletion(bool success) => _packageChangeCompletionSource?.TrySetResult(success);
-#endif
-
-    public APKInstaller(UnityApplicationFinder.Data data, IPatchLogger logger)
+    public async Task<bool> ReinstallAsync(string apkDirectory, CancellationToken cancellationToken = default)
     {
-        Current = this;
-
-        _data = data;
-        _logger = logger;
-
-#if ANDROID
-        _installLoopCount = 0;
-        _uninstallLoopCount = 0;
-#endif
-    }
-
-    public async Task<bool> Install(string apkDirectory)
-    {
-        _apkDirectory = apkDirectory;
-
-
-#if ANDROID
-        _next = CheckPackageInstalled;
-        await CheckPackageUninstalled();
-#else
-        _next = InternalInstall;
-        await UninstallPackage();
-#endif
-
-        return _successful;
-    }
-
-    private async Task InternalInstall()
-    {
-        _logger.Log("Installing, please wait...");
-
-        string[] apks = Directory.GetFiles(_apkDirectory!, "*.apk");
-
-#if ANDROID
-        PackageInstaller packageInstaller = Platform.CurrentActivity!.PackageManager!.PackageInstaller;
-        try
+        string[] apks = Directory.GetFiles(apkDirectory, "*.apk");
+        if (apks.Length == 0)
         {
-            PackageInstaller.SessionParams param = new(PackageInstallMode.FullInstall);
-            param.SetInstallReason(PackageInstallReason.User);
-
-            int sessionId = packageInstaller.CreateSession(param);
-            PackageInstaller.Session session = packageInstaller.OpenSession(sessionId);
-
-            for (int i = 0; i < apks.Length; i++)
-            {
-                string apk = apks[i];
-                using FileStream apkStream = new(apk, FileMode.Open);
-                using Stream outStream = session.OpenWrite($"{i + 1}.apk", 0, apkStream.Length);
-                apkStream.CopyTo(outStream);
-                await outStream.FlushAsync();
-                session.Fsync(outStream);
-            }
-
-            _packageChangeCompletionSource = new TaskCompletionSource<bool>();
-            _packageChangeReceiver = new PackageChangeReceiver(_packageChangeCompletionSource, _data.PackageName);
-            IntentFilter filter = new(Intent.ActionPackageAdded);
-            filter.AddDataScheme("package");
-            Platform.CurrentActivity!.RegisterReceiver(_packageChangeReceiver, filter);
-
-            Intent callbackIntent = new(Platform.CurrentActivity!, typeof(Platforms.Android.PackageInstallerService));
-            PendingIntent pending = PendingIntent.GetService(Platform.CurrentActivity!, 0, callbackIntent, (PendingIntentFlags)33554432)!; // 33554432 is PendingIntentFlags.Mutable but maui doesn't provide it
-            session.Commit(pending.IntentSender);
-
-            bool success = await _packageChangeCompletionSource.Task;
-
-            Platform.CurrentActivity!.UnregisterReceiver(_packageChangeReceiver);
-            _packageChangeReceiver = null;
-        }
-        catch (Exception e)
-        {
-            _logger.Log($"Failed to install APK(s)\n{e}");
-            _successful = false;
-            return;
-        }
-#else
-        if (apks.Length > 1)
-            await ADBManager.InstallMultipleAPKs(apks.First(a => a.EndsWith("base.apk")), apks.Where(a => !a.EndsWith("base.apk")).ToArray());
-        else
-            await ADBManager.InstallAPK(apks[0]);
-#endif
-
-        _successful = true;
-    }
-
-    private async Task UninstallPackage()
-    {
-#if ANDROID
-        _logger.Log("Uninstalling, please wait...");
-
-        PackageInstaller packageInstaller = Platform.CurrentActivity!.PackageManager!.PackageInstaller;
-
-        Intent callbackIntent = new(Platform.CurrentActivity!, typeof(Platforms.Android.PackageInstallerService));
-        PendingIntent pending = PendingIntent.GetService(Platform.CurrentActivity!, 0, callbackIntent, (PendingIntentFlags)33554432)!;
-
-        _packageChangeCompletionSource = new TaskCompletionSource<bool>();
-        _packageChangeReceiver = new PackageChangeReceiver(_packageChangeCompletionSource, _data.PackageName);
-        IntentFilter filter = new(Intent.ActionPackageRemoved);
-        filter.AddDataScheme("package");
-        Platform.CurrentActivity!.RegisterReceiver(_packageChangeReceiver, filter);
-
-        packageInstaller.Uninstall(_data.PackageName, pending.IntentSender);
-
-        bool success = await _packageChangeCompletionSource.Task;
-
-        Platform.CurrentActivity!.UnregisterReceiver(_packageChangeReceiver);
-        _packageChangeReceiver = null;
-#else
-        await ADBManager.UninstallPackage(_data.PackageName);
-        await _next!();
-#endif
-    }
-
-#if ANDROID
-    private async Task CheckPackageUninstalled()
-    {
-        while (IsPackageInstalled())
-        {
-            if (_uninstallLoopCount >= 3)
-            {
-                _successful = false;
-                return;
-            }
-
-            if (_uninstallLoopCount > 0)
-                _logger.Log("Package was not uninstalled, re-attempting");
-
-            _uninstallLoopCount++;
-            await UninstallPackage();
+            _logger.Error($"No APKs found in [ {apkDirectory} ]");
+            return false;
         }
 
-        _logger.Log("Uninstall successful");
-        await _next!();
+        _logger.Debug($"Installing {apks.Length} APK(s): {string.Join(", ", apks.Select(Path.GetFileName))}");
+
+        if (!await UninstallAsync(cancellationToken))
+            return false;
+
+        return await InstallAsync(apks, cancellationToken);
     }
 
-    public async Task CheckPackageInstalled()
-    {
-        while (!IsPackageInstalled())
-        {
-            if (_installLoopCount >= 3)
-            {
-                _successful = false;
-                return;
-            }
-
-            if (_installLoopCount > 0)
-                _logger.Log("Package was not installed, re-attempting");
-
-            _installLoopCount++;
-            await InternalInstall();
-        }
-
-        _logger.Log("Install successful");
-    }
+#if ANDROID
+    private static Context Context => Platform.CurrentActivity ?? Android.App.Application.Context;
 
     private bool IsPackageInstalled()
     {
         try
         {
-            Platform.CurrentActivity!.PackageManager!.GetPackageInfo(_data.PackageName, 0);
+            Context.PackageManager!.GetPackageInfo(_data.PackageName, 0);
             return true;
         }
-        catch
+        catch (PackageManager.NameNotFoundException)
         {
             return false;
         }
     }
 
-    public class PackageChangeReceiver(TaskCompletionSource<bool> completionSource, string packageName) : BroadcastReceiver
+    private async Task<bool> UninstallAsync(CancellationToken cancellationToken)
     {
-        private readonly TaskCompletionSource<bool> _completionSource = completionSource;
-        private readonly string _packageName = packageName;
-
-        public override void OnReceive(Context? context, Intent? intent)
+        for (int attempt = 1; IsPackageInstalled(); attempt++)
         {
-            if (intent == null)
-                return;
+            cancellationToken.ThrowIfCancellationRequested();
 
-            if (intent.Action == Intent.ActionPackageAdded || intent.Action == Intent.ActionPackageRemoved)
+            _logger.Info("Uninstalling the original app, please confirm on the device");
+
+            var (sender, resultTask) = PackageInstallerResultReceiver.CreateCallback(Context);
+            Context.PackageManager!.PackageInstaller.Uninstall(_data.PackageName, sender);
+            PackageInstallResult result = await WaitForResult(resultTask, cancellationToken);
+
+            if (await WaitForInstalledState(false))
             {
-                string? modifiedPackage = intent.Data?.EncodedSchemeSpecificPart;
-                if (modifiedPackage == _packageName)
-                {
-                    _completionSource.TrySetResult(true);
-                }
+                _logger.Info("Uninstall successful");
+                return true;
+            }
+
+            _logger.Warning($"Uninstall did not complete (attempt {attempt}/{MaxAttempts}): {result}");
+            if (!await AskRetry(attempt, "The original app was not uninstalled. It has to be removed before the patched version can be installed."))
+                return false;
+        }
+
+        return true;
+    }
+
+    private async Task<bool> InstallAsync(string[] apks, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            _logger.Info("Installing, please confirm on the device");
+
+            PackageInstallResult result;
+            try
+            {
+                result = await CommitInstallSession(apks, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.Error("Failed to start the installation", ex);
+                result = new(PackageInstallStatus.Failure, ex.Message);
+            }
+
+            if (result.Succeeded && await WaitForInstalledState(true))
+            {
+                _logger.Info("Install successful");
+                return true;
+            }
+
+            _logger.Warning($"Install did not complete (attempt {attempt}/{MaxAttempts}): {result}");
+            if (!await AskRetry(attempt, $"Installing the patched app failed ({DescribeInstallFailure(result)})."))
+                return false;
+        }
+    }
+
+    private static async Task<PackageInstallResult> CommitInstallSession(string[] apks, CancellationToken cancellationToken)
+    {
+        PackageInstaller packageInstaller = Context.PackageManager!.PackageInstaller;
+
+        PackageInstaller.SessionParams param = new(PackageInstallMode.FullInstall);
+        param.SetInstallReason(PackageInstallReason.User);
+
+        int sessionId = packageInstaller.CreateSession(param);
+        using PackageInstaller.Session session = packageInstaller.OpenSession(sessionId);
+
+        try
+        {
+            for (int i = 0; i < apks.Length; i++)
+            {
+                await using FileStream apkStream = File.OpenRead(apks[i]);
+                await using Stream outStream = session.OpenWrite($"{i + 1}_{Path.GetFileName(apks[i])}", 0, apkStream.Length);
+                await apkStream.CopyToAsync(outStream, cancellationToken);
+                await outStream.FlushAsync(cancellationToken);
+                session.Fsync(outStream);
+            }
+
+            var (sender, resultTask) = PackageInstallerResultReceiver.CreateCallback(Context);
+            session.Commit(sender);
+            return await WaitForResult(resultTask, cancellationToken);
+        }
+        catch
+        {
+            session.Abandon();
+            throw;
+        }
+    }
+
+    private static async Task<PackageInstallResult> WaitForResult(Task<PackageInstallResult> resultTask, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await resultTask.WaitAsync(ResultTimeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            return new(PackageInstallStatus.Failure, $"No response from the system installer after {ResultTimeout.TotalMinutes:0} minutes");
+        }
+    }
+
+    private static string DescribeInstallFailure(PackageInstallResult result) => result.Status switch
+    {
+        PackageInstallStatus.FailureAborted => "it was cancelled",
+        PackageInstallStatus.FailureStorage => "not enough storage space",
+        PackageInstallStatus.FailureIncompatible => "the app is incompatible with this device",
+        PackageInstallStatus.FailureConflict => "it conflicts with an installed package",
+        PackageInstallStatus.FailureBlocked => "installation was blocked by the system",
+        PackageInstallStatus.FailureInvalid => "the APK is invalid",
+        _ => result.Message ?? result.Status.ToString(),
+    };
+
+    /// <summary>
+    /// The package manager can lag slightly behind the status callback.
+    /// </summary>
+    private async Task<bool> WaitForInstalledState(bool installed)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            if (IsPackageInstalled() == installed)
+                return true;
+            await Task.Delay(300);
+        }
+
+        return IsPackageInstalled() == installed;
+    }
+#else
+    private async Task<bool> UninstallAsync(CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(_data.PackageName) || !await ADBManager.IsPackageInstalled(_data.PackageName))
+            return true;
+
+        _logger.Info("Uninstalling the original app");
+        try
+        {
+            await ADBManager.UninstallPackage(_data.PackageName, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.Error("Uninstall failed", ex);
+            return false;
+        }
+
+        _logger.Info("Uninstall successful");
+        return true;
+    }
+
+    private async Task<bool> InstallAsync(string[] apks, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            _logger.Info("Installing over ADB, please wait");
+            try
+            {
+                await ADBManager.InstallAPKs(apks, cancellationToken);
+                _logger.Info("Install successful");
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.Error($"Install failed (attempt {attempt}/{MaxAttempts})", ex);
+                if (!await AskRetry(attempt, $"Installing the patched app failed ({ex.Message})."))
+                    return false;
             }
         }
     }
 #endif
+
+    private async Task<bool> AskRetry(int attempt, string problem)
+    {
+        if (attempt >= MaxAttempts)
+        {
+            _logger.Error("Giving up after repeated failures.");
+            return false;
+        }
+
+        bool retry = await PopupHelper.TwoAnswerQuestion($"{problem}\n\nTry again?", "Installation Problem", "Try Again", "Cancel");
+        if (!retry)
+            _logger.Warning("Cancelled by the user.");
+        return retry;
+    }
 }

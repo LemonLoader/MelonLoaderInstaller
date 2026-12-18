@@ -1,16 +1,26 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>MelonLoader.Installer.Core</RootNamespace>
+    <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
 
+  <!--
+    Core is host-agnostic: it is used by the MAUI app (Android + Windows) and is meant to be usable from a
+    browser host (Blazor/.NET WebAssembly) as well. Declaring browser as a supported platform makes the
+    platform compatibility analyzer (CA1416) flag any API that would not work there.
+  -->
   <ItemGroup>
-    <PackageReference Include="AssetRipper.Primitives" Version="2.0.0" />
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AssetRipper.Primitives" Version="3.1.2" />
     <PackageReference Include="AssetsTools.NET" Version="3.0.0-preview3" />
     <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" />
-    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
   </ItemGroup>
 
 </Project>
