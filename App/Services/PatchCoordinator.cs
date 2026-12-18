@@ -82,6 +82,7 @@ public static class PatchCoordinator
 
         console.Complete(outcome);
         SessionCompleted?.Invoke(outcome);
-        await PopupHelper.Alert(outcome.Message, outcome.Success ? "Success" : "Failure");
+        // Not awaited: the session is over, and callers (including debug automation) shouldn't wait on a dialog.
+        _ = PopupHelper.Alert(outcome.Message, outcome.Success ? "Success" : "Failure");
     }
 }

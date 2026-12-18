@@ -64,7 +64,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            _logger.Info("Uninstalling the original app, please confirm on the device");
+            _logger.Info("Uninstalling the installed copy, please confirm on the device");
 
             var (sender, resultTask) = PackageInstallerResultReceiver.CreateCallback(Context);
             Context.PackageManager!.PackageInstaller.Uninstall(_data.PackageName, sender);
@@ -77,7 +77,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
             }
 
             _logger.Warning($"Uninstall did not complete (attempt {attempt}/{MaxAttempts}): {result}");
-            if (!await AskRetry(attempt, "The original app was not uninstalled. It has to be removed before the patched version can be installed."))
+            if (!await AskRetry(attempt, "The installed copy of the app was not uninstalled. It has to be removed before the new version can be installed."))
                 return false;
         }
 
@@ -110,7 +110,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
             }
 
             _logger.Warning($"Install did not complete (attempt {attempt}/{MaxAttempts}): {result}");
-            if (!await AskRetry(attempt, $"Installing the patched app failed ({DescribeInstallFailure(result)})."))
+            if (!await AskRetry(attempt, $"Installing the app failed ({DescribeInstallFailure(result)})."))
                 return false;
         }
     }
@@ -190,7 +190,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         if (string.IsNullOrEmpty(_data.PackageName) || !await ADBManager.IsPackageInstalled(_data.PackageName))
             return true;
 
-        _logger.Info("Uninstalling the original app");
+        _logger.Info("Uninstalling the installed copy");
         try
         {
             await ADBManager.UninstallPackage(_data.PackageName, cancellationToken);
@@ -219,7 +219,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.Error($"Install failed (attempt {attempt}/{MaxAttempts})", ex);
-                if (!await AskRetry(attempt, $"Installing the patched app failed ({ex.Message})."))
+                if (!await AskRetry(attempt, $"Installing the app failed ({ex.Message})."))
                     return false;
             }
         }
