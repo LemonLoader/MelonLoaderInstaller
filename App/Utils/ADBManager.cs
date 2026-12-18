@@ -287,14 +287,19 @@ internal static class ADBManager
     }
 
     /// <summary>
-    /// Makes a restored Android/data directory usable by its app. Files pushed over ADB belong to the shell user;
-    /// the app gets at them through the shared ext_data_rw group, so the group needs read/write on files and
-    /// read/write/search on directories. (A numeric chmod 760 on directories removes the group's search bit and
-    /// locks the app out of any directory the shell created.)
+    /// Makes a restored Android/data directory usable by its app.
     /// </summary>
+    /// <remarks>
+    /// Files copied in over ADB belong to the shell user, and an ordinary app is neither that user nor in the
+    /// ext_data_rw group, so it needs the "other" bits: read/write on files and read/write/search on directories.
+    /// Without search on shell-created directories (Saves, mod folders) the game can't open anything inside them.
+    /// This doesn't expose the data to other apps, because the app-owned Android/data/&lt;package&gt; directory
+    /// above it is still closed to everyone else. Verified on Quest 3 with BONELAB and its mods.
+    /// </remarks>
     public static async Task FixAppDataPermissions(string devicePath, IPatchLogger? logger = null)
     {
-        await RunShell($"chmod -R ug+rwX \"{devicePath}\"", logger);
+        // Only what the shell created: folders the app (or the system, for it) made are fine and the shell can't chmod them anyway.
+        await RunShell($"find \"{devicePath}\" -mindepth 1 -user shell -exec chmod a+rwX {{}} +", logger);
     }
 
     /// <summary>
