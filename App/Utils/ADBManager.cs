@@ -237,27 +237,53 @@ internal static class ADBManager
     }
 
     /// <summary>
-    /// Pushes a directory (recursively) into <paramref name="deviceParentPath"/>. Throws if it can't.
+    /// Copies a backed-up Android/data/&lt;package&gt; folder back onto the device. Throws if it can't.
     /// </summary>
-    public static async Task PushDirectoryToDevice(string sourceFolderPath, string deviceParentPath, IPatchLogger? logger = null)
+    /// <remarks>
+    /// Pushing straight into Android/data is unreliable: adbd's directory creation there randomly fails with
+    /// "secure_mkdirs failed: Operation not permitted" (seen on Quest 3), and adb still reports the files as pushed.
+    /// Pushing to a staging folder in plain shared storage always works, and a shell cp from there reports real errors.
+    /// </remarks>
+    public static async Task RestoreAppDataDirectory(string localPackageFolder, string packageName, IPatchLogger? logger = null)
     {
-        logger?.Debug($"Pushing [ {sourceFolderPath} ] to [ {deviceParentPath} ]");
+        const string staging = "/sdcard/MelonLoader.Installer.App/restore_staging";
+        string target = $"/sdcard/Android/data/{packageName}";
 
-        const int maxAttempts = 5;
-        for (int attempt = 1; ; attempt++)
+        await RunShell($"rm -rf {staging} && mkdir -p {staging}", logger);
+
+        logger?.Debug($"Pushing [ {localPackageFolder} ] to [ {staging} ]");
+        await CallADBDirect($"push \"{localPackageFolder}\" \"{staging}/\"");
+
+        try
         {
-            try
-            {
-                await CallADBDirect($"push \"{sourceFolderPath}\" \"{deviceParentPath}\"");
-                return;
-            }
-            catch (AdbException ex) when (ex.Message.Contains("secure_mkdirs failed") && attempt < maxAttempts)
-            {
-                // Seen on some devices right after install; it resolves itself after a moment.
-                logger?.Debug($"mkdir error while pushing, retrying ({attempt}/{maxAttempts})");
-                await Task.Delay(1000);
-            }
+            await RunShell($"mkdir -p \"{target}\" && cp -R \"{staging}/{packageName}/.\" \"{target}/\"", logger);
         }
+        finally
+        {
+            await RunShell($"rm -rf {staging}", logger, throwOnError: false);
+        }
+    }
+
+    /// <summary>
+    /// Runs a shell command on the device and throws if it exits non-zero.
+    /// </summary>
+    private static async Task<string> RunShell(string command, IPatchLogger? logger = null, bool throwOnError = true)
+    {
+        ConsoleOutputReceiver receiver = new();
+        await Client.ExecuteRemoteCommandAsync($"{command} 2>&1; echo \"exit=$?\"", RequireDevice(), receiver);
+        string output = receiver.ToString().Trim();
+
+        int marker = output.LastIndexOf("exit=", StringComparison.Ordinal);
+        string exitCode = marker >= 0 ? output[(marker + 5)..].Trim() : "?";
+        string text = marker >= 0 ? output[..marker].Trim() : output;
+
+        if (!string.IsNullOrEmpty(text))
+            logger?.Debug($"$ {command}\n{text}");
+
+        if (throwOnError && exitCode != "0")
+            throw new IOException($"Device command failed ({exitCode}): {command}\n{text}");
+
+        return text;
     }
 
     /// <summary>
@@ -268,12 +294,7 @@ internal static class ADBManager
     /// </summary>
     public static async Task FixAppDataPermissions(string devicePath, IPatchLogger? logger = null)
     {
-        ConsoleOutputReceiver receiver = new();
-        await Client.ExecuteRemoteCommandAsync($"chmod -R ug+rwX \"{devicePath}\" 2>&1; echo exit=$?", RequireDevice(), receiver);
-        string output = receiver.ToString().Trim();
-        logger?.Debug($"Permission fix: {output}");
-        if (!output.EndsWith("exit=0", StringComparison.Ordinal))
-            throw new IOException($"Couldn't fix permissions on {devicePath}: {output}");
+        await RunShell($"chmod -R ug+rwX \"{devicePath}\"", logger);
     }
 
     /// <summary>
