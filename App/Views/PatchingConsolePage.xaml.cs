@@ -1,49 +1,21 @@
-using MelonLoader.Installer.App.Utils;
+using MelonLoader.Installer.App.ViewModels;
 
 namespace MelonLoader.Installer.App.Views;
 
 public partial class PatchingConsolePage : ContentPage
 {
-    public string Log
-    {
-        get => LogLabel.Text;
-        set
-        {
-            LogLabel.Text = value;
-            LogScrollView.ScrollToAsync(LogLabel, ScrollToPosition.End, false);
-        }
-    }
+    private readonly PatchingConsoleViewModel _viewModel;
 
-    public string TopTitle
-    {
-        get => TitleLabel.Text;
-        set => TitleLabel.Text = value;
-    }
-
-    public bool BackButtonVisible { get => GoBackButton.IsVisible; set => GoBackButton.IsVisible = value; }
-
-    private Command _goBackCommand;
-
-    public PatchingConsolePage()
+    public PatchingConsolePage(PatchingConsoleViewModel viewModel)
     {
         InitializeComponent();
-        _goBackCommand = new(GoBack);
+        BindingContext = _viewModel = viewModel;
 
-        GoBackButton.IsVisible = false;
-        GoBackButton.GestureRecognizers.Add(new TapGestureRecognizer()
-        {
-            Command = _goBackCommand,
-        });
+#if WINDOWS
+        ShareLabel.Text = "Open log folder";
+#endif
     }
 
-    private async void GoBack()
-    {
-        Shell.Current.GoToTabOnFirst(nameof(PatchAppPage));
-        await Navigation.PopAsync();
-    }
-
-    protected override bool OnBackButtonPressed()
-    {
-        return false;
-    }
+    // Leaving mid-patch would orphan the session (and possibly the half-installed app), so block back until done.
+    protected override bool OnBackButtonPressed() => _viewModel.IsRunning || base.OnBackButtonPressed();
 }

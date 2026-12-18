@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+using System.Collections.Concurrent;
+using System.Reflection;
 
 #if ANDROID
 using Android.Content.PM;
@@ -9,7 +10,7 @@ namespace MelonLoader.Installer.App.Utils
 {
     public static class UnityApplicationFinder
     {
-        private static Dictionary<string, Data> _cachedDatas = [];
+        private static readonly ConcurrentDictionary<string, Data> _cachedDatas = new();
 
         public static void Reset() => _cachedDatas.Clear();
 
@@ -37,7 +38,7 @@ namespace MelonLoader.Installer.App.Utils
                     if (!isUnity && !hasPlayer)
                         continue;
                 }
-                catch (IOException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     // This probably means that it's a special app that we can't access
                     continue;
@@ -78,15 +79,25 @@ namespace MelonLoader.Installer.App.Utils
                     apks.AddRange(package.SplitPublicSourceDirs);
 
                 Data data = new(name, package.PackageName!, status, Source.PackageManager, [.. apks], iconData);
+                _cachedDatas[package.PackageName!] = data;
                 yield return data;
-                _cachedDatas.Add(package.PackageName!, data);
             }
 #else
-            List<Data> datas = ADBManager.GetAppDatasFromListingTool();
+            List<Data> datas;
+            try
+            {
+                datas = ADBManager.GetAppDatasFromListingTool();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("Failed to list apps over ADB", ex);
+                datas = [];
+            }
+
             foreach (Data data in datas)
             {
+                _cachedDatas[data.PackageName] = data;
                 yield return data;
-                _cachedDatas.Add(data.PackageName, data);
             }
 #endif
         }
@@ -116,7 +127,7 @@ namespace MelonLoader.Installer.App.Utils
             return status;
         }
 #endif
-        public class Data : BindableObject
+        public class Data
         {
             public byte[] RawIconData { get; private set; }
             public string AppName { get; private set; }
@@ -126,6 +137,15 @@ namespace MelonLoader.Installer.App.Utils
             public string[] APKPaths { get; private set; }
 
             public string StatusString => Status == Status.Unpatched ? "" : " • " + Status.ToString().ToUpper();
+
+            public bool HasBackup
+            {
+                get
+                {
+                    string? backupDir = GetBackupDirectory();
+                    return backupDir != null && Directory.Exists(backupDir) && Directory.GetFiles(backupDir, "*.apk").Length > 0;
+                }
+            }
 
             private static byte[] PlaceholderIcon
             {
@@ -161,16 +181,7 @@ namespace MelonLoader.Installer.App.Utils
                 if (Source == Source.None || string.IsNullOrEmpty(PackageName))
                     return null;
 
-#if ANDROID
-                string basePath = Platform.CurrentActivity!.GetExternalFilesDir(null)!.ToString();
-#else
-                string basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MelonLoader.Installer.App");
-#endif
-
-                string baseBackupPath = Path.Combine(basePath, "AppBackups");
-                string backupDir = Path.Combine(baseBackupPath, PackageName);
-
-                return backupDir;
+                return AppPaths.BackupDirectoryFor(PackageName);
             }
         }
 

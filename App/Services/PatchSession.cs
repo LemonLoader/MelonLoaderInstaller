@@ -1,0 +1,360 @@
+using AdvancedSharpAdbClient.Exceptions;
+using MelonLoader.Installer.Core;
+using System.Diagnostics;
+using System.IO.Compression;
+using UnityVersion = AssetRipper.Primitives.UnityVersion;
+
+namespace MelonLoader.Installer.App.Services;
+
+public sealed record PatchOutcome(bool Success, string Message, string? OutputPath = null)
+{
+    public static PatchOutcome Failed(string message) => new(false, message);
+}
+
+/// <summary>
+/// One patch or restore of one app. Holds all per-run state (paths, logger), contains no UI code, and reports
+/// what it is doing through <see cref="PhaseChanged"/> and the logger. Run it off the UI thread.
+/// </summary>
+public sealed class PatchSession
+{
+    private readonly UnityApplicationFinder.Data _data;
+    private readonly SessionLogger _logger;
+
+    private readonly string _tempPath;
+    private readonly string _apkOutputPath;
+    private readonly string _melonDataPath;
+    private readonly string _unityDepsPath;
+    private readonly string _dataBackupPath;
+
+    /// <summary>
+    /// Short description of the current phase, for the UI.
+    /// </summary>
+    public event Action<string>? PhaseChanged;
+
+    public PatchSession(UnityApplicationFinder.Data data, SessionLogger logger)
+    {
+        _data = data;
+        _logger = logger;
+
+        string id = data.Source == UnityApplicationFinder.Source.File ? "LocalFile" : data.PackageName;
+        _tempPath = AppPaths.PatchTempDirectory(id);
+        _apkOutputPath = Path.Combine(_tempPath, "output");
+        _melonDataPath = Path.Combine(_tempPath, "melondata.zip");
+        _unityDepsPath = Path.Combine(_tempPath, "unity.bin");
+        _dataBackupPath = Path.Combine(_tempPath, "data_backup"); // the package name isnt here due to how adb handles pulling
+    }
+
+    private void Phase(string phase)
+    {
+        _logger.Info($"== {phase} ==");
+        PhaseChanged?.Invoke(phase);
+    }
+
+    public async Task<PatchOutcome> PatchAsync(string? localUnityDepsPath, CancellationToken cancellationToken = default)
+    {
+        Phase("Preparing");
+        _logger.Debug($"Working directory: [ {_tempPath} ]");
+        PrepareDirectories();
+
+        if (localUnityDepsPath != null)
+        {
+            File.Copy(localUnityDepsPath, _unityDepsPath, true);
+            _logger.Info($"Using local Unity dependencies [ {Path.GetFileName(localUnityDepsPath)} ]");
+        }
+
+        Phase("Downloading MelonLoader");
+        await DownloadMelonData(cancellationToken);
+
+        if (_data.Source == UnityApplicationFinder.Source.ADB)
+        {
+            Phase("Copying APKs from device");
+            foreach (string apk in _data.APKPaths)
+            {
+                _logger.Info($"Copying [ {Path.GetFileName(apk)} ]");
+                await ADBManager.PullFileToPath(apk, LocalApkPath(apk), cancellationToken);
+            }
+        }
+
+        Phase("Detecting Unity version");
+        UnityVersion unityVersion = UnityVersionFinder.ParseUnityVersion(_data, _apkOutputPath, _logger);
+        if (unityVersion == UnityVersion.MinVersion)
+            return PatchOutcome.Failed("Couldn't detect the app's Unity version, so it can't be patched.");
+        _logger.Info($"Unity version: {unityVersion}");
+
+        BackupApks();
+
+        await BackupAppData();
+
+        Phase("Patching");
+        if (!await RunPatcher(unityVersion, cancellationToken))
+            return PatchOutcome.Failed("Patching failed. Check the log for details.");
+
+        if (_data.Source == UnityApplicationFinder.Source.File)
+            return SavePatchedFile();
+
+        Phase("Installing patched app");
+        APKInstaller installer = new(_data, _logger);
+        if (!await installer.ReinstallAsync(_apkOutputPath, cancellationToken))
+            return PatchOutcome.Failed("The app was patched but couldn't be installed. Check the log for details; the original APKs are backed up and can be restored.");
+
+        await RestoreAppData();
+
+        // The patched APKs are installed now; don't leave possibly gigabytes of copies behind.
+        TryDeleteDirectory(_apkOutputPath);
+
+        return new PatchOutcome(true, "Successfully patched the app.");
+    }
+
+    public async Task<PatchOutcome> RestoreAsync(CancellationToken cancellationToken = default)
+    {
+        string? backupDir = _data.GetBackupDirectory();
+        if (backupDir == null || !Directory.Exists(backupDir) || Directory.GetFiles(backupDir, "*.apk").Length == 0)
+            return PatchOutcome.Failed("There is no backup of this app to restore.");
+
+        Phase("Preparing");
+        _logger.Debug($"Restoring from [ {backupDir} ]");
+        Directory.CreateDirectory(_tempPath);
+
+        await BackupAppData();
+
+        Phase("Installing original app");
+        APKInstaller installer = new(_data, _logger);
+        if (!await installer.ReinstallAsync(backupDir, cancellationToken))
+            return PatchOutcome.Failed("Unable to restore the app. Check the log for details.");
+
+        await RestoreAppData();
+
+        return new PatchOutcome(true, "Successfully restored the app.");
+    }
+
+    private string LocalApkPath(string deviceApkPath) => Path.Combine(_apkOutputPath, Path.GetFileName(deviceApkPath));
+
+    private void PrepareDirectories()
+    {
+        if (Directory.Exists(_tempPath))
+        {
+            // Keep a previous data backup (it may be the only copy of the user's saves); clear everything else.
+            foreach (string entry in Directory.EnumerateFileSystemEntries(_tempPath))
+            {
+                if (entry == _dataBackupPath)
+                    continue;
+
+                if (Directory.Exists(entry))
+                    Directory.Delete(entry, true);
+                else
+                    File.Delete(entry);
+            }
+        }
+
+        Directory.CreateDirectory(_tempPath);
+        Directory.CreateDirectory(_apkOutputPath);
+    }
+
+    private async Task DownloadMelonData(CancellationToken cancellationToken)
+    {
+#if DEBUG
+        string[] localOverrides =
+        [
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "melon_data", "melon_data.zip"),
+            "/sdcard/Download/melon_data.zip",
+        ];
+
+        foreach (string local in localOverrides)
+        {
+            if (File.Exists(local))
+            {
+                _logger.Warning($"DEBUG build: using local MelonLoader data [ {local} ]");
+                File.Copy(local, _melonDataPath, true);
+                return;
+            }
+        }
+#endif
+
+        try
+        {
+            await LemonDownloads.DownloadMelonDataAsync(LemonDownloads.SharedClient, _melonDataPath, _logger, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new PatchStepException("Couldn't download MelonLoader. Check your internet connection and try again.", ex);
+        }
+    }
+
+    private void BackupApks()
+    {
+        if (_data.Source == UnityApplicationFinder.Source.File)
+            return;
+
+        string baseApk = _data.Source == UnityApplicationFinder.Source.ADB ? LocalApkPath(_data.APKPaths.First()) : _data.APKPaths.First();
+
+        // Status can be stale (e.g. patching again right after a patch), so also look for the patch marker in the APK
+        // itself; backing up patched APKs would overwrite the only copy of the original.
+        if (_data.Status == UnityApplicationFinder.Status.Patched || IsPatchedApk(baseApk))
+        {
+            _logger.Info("App was previously patched, keeping the existing backup of the original");
+            return;
+        }
+
+        Phase("Backing up original APKs");
+
+        string backupDir = _data.GetBackupDirectory()!;
+        Directory.CreateDirectory(backupDir);
+
+        foreach (string apk in _data.APKPaths)
+        {
+            // ADB APKs were already pulled to the output directory, before patching touches them.
+            string source = _data.Source == UnityApplicationFinder.Source.ADB ? LocalApkPath(apk) : apk;
+            string backupPath = Path.Combine(backupDir, Path.GetFileName(apk));
+
+            _logger.Info($"Backing up [ {Path.GetFileName(apk)} ]");
+            File.Copy(source, backupPath, true);
+        }
+
+        _logger.Debug($"Backups saved to [ {backupDir} ]");
+    }
+
+    private bool IsPatchedApk(string apkPath)
+    {
+        try
+        {
+            using ZipArchive archive = ZipFile.OpenRead(apkPath);
+            return archive.GetEntry("assets/lemon_patch_date.txt") != null;
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not check [ {apkPath} ] for a previous patch: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> RunPatcher(UnityVersion unityVersion, CancellationToken cancellationToken)
+    {
+        string targetApkPath;
+        string libraryApkPath;
+        string[] extraSplits;
+
+        static bool IsArm64Split(string path) => path.Contains("arm64");
+
+        if (_data.Source is UnityApplicationFinder.Source.PackageManager or UnityApplicationFinder.Source.File)
+        {
+            targetApkPath = _data.APKPaths.First();
+            libraryApkPath = _data.APKPaths.FirstOrDefault(IsArm64Split) ?? "";
+            extraSplits = _data.APKPaths.Skip(1).Where(p => !IsArm64Split(p)).ToArray();
+        }
+        else
+        {
+            string? arm64Split = _data.APKPaths.FirstOrDefault(IsArm64Split);
+
+            targetApkPath = LocalApkPath(_data.APKPaths.First());
+            libraryApkPath = arm64Split == null ? "" : LocalApkPath(arm64Split);
+            extraSplits = _data.APKPaths.Skip(1).Where(p => !IsArm64Split(p)).Select(LocalApkPath).ToArray();
+        }
+
+        PatchArguments arguments = new(targetApkPath, libraryApkPath, extraSplits, _apkOutputPath, _tempPath, _melonDataPath, _unityDepsPath,
+            unityVersion, _data.PackageName, _data.APKPaths.Length > 1);
+
+        Patcher patcher = new(arguments, _logger);
+        patcher.StepStarted += progress => PhaseChanged?.Invoke($"Patching ({progress.StepIndex + 1}/{progress.StepCount}): {progress.StepName}");
+
+        return await patcher.RunAsync(cancellationToken);
+    }
+
+    private PatchOutcome SavePatchedFile()
+    {
+        string originalPath = _data.APKPaths.First();
+        string patchedApk = Path.Combine(_apkOutputPath, "base.apk");
+        string fileName = Path.GetFileNameWithoutExtension(originalPath) + "_patched.apk";
+
+#if WINDOWS
+        string destination = Path.Combine(Path.GetDirectoryName(originalPath)!, fileName);
+#else
+        // FilePicker paths on Android point into the app cache, so save somewhere the user can find with a file manager.
+        string patchedDirectory = Path.Combine(AppPaths.BaseDirectory, "Patched");
+        Directory.CreateDirectory(patchedDirectory);
+        string destination = Path.Combine(patchedDirectory, fileName);
+#endif
+
+        File.Move(patchedApk, destination, true);
+        _logger.Info($"Patched APK saved to [ {destination} ]");
+
+#if WINDOWS
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{destination}\"") { UseShellExecute = true });
+#endif
+
+        return new PatchOutcome(true, $"Patched APK saved to:\n{destination}", destination);
+    }
+
+    private async Task BackupAppData()
+    {
+        // backing up files on-device on most recent android versions is a massive pain, if not impossible
+        if (_data.Source != UnityApplicationFinder.Source.ADB)
+            return;
+
+        Phase("Backing up app data");
+        _logger.Info("This can take a while for large games");
+
+        try
+        {
+            await ADBManager.PullDirectoryToPath($"/sdcard/Android/data/{_data.PackageName}", _dataBackupPath, true, _logger);
+        }
+        catch (Exception ex) when (ex is AdbException or IOException)
+        {
+            _logger.Error("Failed to back up the app's data directory", ex);
+            bool continueAnyway = await PopupHelper.TwoAnswerQuestion("Backing up game data failed, you may lose any save data or additional game data if the patching continues. Do you want to continue anyway?", "Unable to Back Up Data", "Yes", "No");
+            if (!continueAnyway)
+                throw new PatchStepException("Stopped because the app's data couldn't be backed up.", ex);
+
+            _logger.Warning("Continuing without a data backup at the user's request");
+        }
+
+        _logger.Info("Moving app assets (OBBs) aside");
+        string output = await ADBManager.TryMoveUsingScript($"/sdcard/Android/obb/{_data.PackageName}", $"/sdcard/Android/{_data.PackageName}.obb.lemon");
+        if (!string.IsNullOrWhiteSpace(output))
+            _logger.Debug(output);
+    }
+
+    private async Task RestoreAppData()
+    {
+        if (_data.Source != UnityApplicationFinder.Source.ADB)
+            return;
+
+        Phase("Restoring app assets");
+
+        // Restoring /sdcard/Android/data over ADB always ended in permission problems, so only OBBs are restored
+        // automatically and the user is pointed at the data backup.
+        string output = await ADBManager.TryMoveUsingScript($"/sdcard/Android/{_data.PackageName}.obb.lemon", $"/sdcard/Android/obb/{_data.PackageName}");
+        if (!string.IsNullOrWhiteSpace(output))
+            _logger.Debug(output);
+        _logger.Info("Asset restore complete");
+
+        string dataBackupPath = Path.Combine(_dataBackupPath, _data.PackageName);
+        if (!Directory.Exists(dataBackupPath) || Directory.GetFileSystemEntries(dataBackupPath).Length == 0)
+            return;
+
+        _logger.Warning($"App data could not be restored automatically. The backup is kept at [ {dataBackupPath} ]");
+
+#if WINDOWS
+        bool open = await PopupHelper.TwoAnswerQuestion("Lemon is unable to restore app data, do you want to open the folder containing the back up now? It will not be deleted after patching is complete.", "Unable to Restore", "Yes", "No");
+        if (open)
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dataBackupPath}\"") { UseShellExecute = true });
+#endif
+    }
+
+    private void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, true);
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not delete [ {path} ]: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>
+/// A failure with a message meant for the user; the inner exception goes to the log.
+/// </summary>
+public sealed class PatchStepException(string userMessage, Exception? inner = null) : Exception(userMessage, inner);

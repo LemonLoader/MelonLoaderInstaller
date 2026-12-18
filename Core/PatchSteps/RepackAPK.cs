@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Data;
 using System.IO;
 using System.IO.Compression;
@@ -8,12 +8,12 @@ using System.Xml;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class RepackAPK : IPatchStep
+internal class RepackAPK : SyncPatchStep
 {
-    public bool Run(Patcher patcher)
-    {
-        patcher.Logger.Log("Repacking APK");
+    public override string Name => "Repack APK";
 
+    protected override bool Run(Patcher patcher)
+    {
         using FileStream zipStream = new(patcher.Info.OutputBaseApkPath, FileMode.Open);
         ZipArchive archive = new(zipStream, ZipArchiveMode.Read | ZipArchiveMode.Update);
 
@@ -21,7 +21,7 @@ internal class RepackAPK : IPatchStep
         var dexEntries = archive.Entries.Where(a => a.FullName.Contains("originalDex")).ToArray();
         if (dexEntries.Length > 0)
         {
-            patcher.Logger.Log("Found remnants of Java patching, replacing patched dex");
+            patcher.Logger.Info("Found remnants of Java patching, replacing patched dex");
             for (int i = dexEntries.Length - 1; i >= 0; i--)
             {
                 ZipArchiveEntry dex = dexEntries[i];
@@ -36,10 +36,9 @@ internal class RepackAPK : IPatchStep
                 dexStream.CopyTo(realDexStream);
             }
 
-            patcher.Logger.Log("Done");
         }
 
-        patcher.Logger.Log("Copying data into APK");
+        patcher.Logger.Info("Copying MelonLoader into the APK");
 
         // assets/ data
         CopyTo(archive, Path.Combine(patcher.Info.LemonDataDirectory, "MelonLoader"), "assets/MelonLoader");
@@ -61,12 +60,10 @@ internal class RepackAPK : IPatchStep
             CopyTo(libArchive, Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a"), "lib/arm64-v8a", "*.so");
         }
 
-        patcher.Logger.Log("Writing, this can take a few");
+        patcher.Logger.Info("Writing the APK, this can take a few minutes");
 
         // for whatever reason ZipArchive uses disposal as the only time to save
         archive.Dispose();
-
-        patcher.Logger.Log("Done");
 
         return true;
     }

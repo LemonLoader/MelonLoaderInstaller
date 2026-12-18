@@ -1,58 +1,40 @@
-﻿using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Security;
-using System.Text.RegularExpressions;
+using System;
+using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
 internal class DownloadUnityDeps : IPatchStep
 {
-    private const string LIBUNITY_URL_TEMPLATE = "https://github.com/LavaGang/MelonLoader.UnityDependencies/releases/download/{0}/libunity.so.{1}";
-    private const string CHINA_LIBUNITY_URL_TEMPLATE = "https://github.com/LemonLoader/MelonLoader.UnityDependencies.China/releases/download/{0}/libunity.so.{1}";
+    public string Name => "Get Unity dependencies";
 
-    public bool Run(Patcher patcher)
+    public async Task<bool> RunAsync(Patcher patcher, CancellationToken cancellationToken)
     {
         if (File.Exists(patcher.Args.UnityDependenciesPath))
         {
-            patcher.Logger.Log("Using local Unity dependencies!");
+            patcher.Logger.Info("Using the provided local Unity dependencies");
             return true;
         }
 
-        patcher.Logger.Log("Downloading Unity dependencies");
-
-        using HttpClient client = new();
-
         if (!patcher.Args.UnityVersion.HasValue)
         {
-            patcher.Logger.Log("Got to DownloadUnityDeps while UnityVersion is null, how did this happen?");
+            patcher.Logger.Error("Unity version is unknown, cannot pick Unity dependencies.");
             return false;
-        }   
-        
-        string unityVersion = patcher.Args.UnityVersion.Value.ToStringWithoutType();
+        }
+
+        string url = LemonDownloads.GetUnityDependencyUrl(patcher.Args.UnityVersion.Value);
+        string destination = Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a", "libunity.so");
 
         try
         {
-            var originalValidator = ServicePointManager.ServerCertificateValidationCallback;
-            ServicePointManager.ServerCertificateValidationCallback = new RemoteCertificateValidationCallback(delegate { return true; });
-
-            string url = patcher.Args.UnityVersion.Value.Type == AssetRipper.Primitives.UnityVersionType.China ? CHINA_LIBUNITY_URL_TEMPLATE : LIBUNITY_URL_TEMPLATE;
-
-            Task<byte[]> task = client.GetByteArrayAsync(string.Format(url, unityVersion, "arm64-v8a"));
-            task.Wait();
-
-            string libDir = Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a");
-            if (!Directory.Exists(libDir))
-                Directory.CreateDirectory(libDir);
-
-            File.WriteAllBytes(Path.Combine(libDir, "libunity.so"), task.Result);
-
-            ServicePointManager.ServerCertificateValidationCallback = originalValidator;
+            patcher.Logger.Info($"Downloading libunity.so for Unity {patcher.Args.UnityVersion.Value}");
+            await LemonDownloads.DownloadFileAsync(patcher.Http, url, destination, patcher.Logger, cancellationToken).ConfigureAwait(false);
         }
-        catch (WebException ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            patcher.Logger.Log("Failed to download Unity dependencies. You may need to generate them manually.\n" + ex.ToString());
+            patcher.Logger.Error($"Failed to download Unity dependencies from {url}. If this Unity version is not published there, " +
+                "generate the dependencies yourself and use \"Patch with Local Unity Dependencies\".", ex);
             return false;
         }
 

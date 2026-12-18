@@ -1,4 +1,4 @@
-﻿using Org.BouncyCastle.Asn1.X509;
+using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Security;
@@ -12,8 +12,10 @@ using Org.BouncyCastle.OpenSsl;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class GenerateCertificate : IPatchStep
+internal class GenerateCertificate : SyncPatchStep
 {
+    public override string Name => "Generate signing certificate";
+
     private const string FALLBACK_CERT = @"-----BEGIN CERTIFICATE-----
 MIICNTCCAZ6gAwIBAgIUeXP9Gyg714ZW2GVMXKbZzAKZIhEwDQYJKoZIhvcNAQEL
 BQAwFjEUMBIGA1UEAwwLbGVtb25fbWVsb24wIBcNMjMwNjA2MDU1NjI2WhgPMzAy
@@ -44,10 +46,8 @@ EAOKMnc46EOIT5Mfmi+IAQJAMyPfohx7AkrhalBIiTDV6pl332pdfVTBHdPUf4XV
 IAE6kTSMMHC6bVbrbS/CC8hRW8m7yD3LUa1EjFJmRWXsCQ==
 -----END RSA PRIVATE KEY-----";
 
-    public bool Run(Patcher patcher)
+    protected override bool Run(Patcher patcher)
     {
-        patcher.Logger.Log("Generating certificate");
-
         RsaKeyPairGenerator kpg = new();
         kpg.Init(new KeyGenerationParameters(SecureRandom.GetInstance("SHA256PRNG"), 1024));
 
@@ -73,7 +73,7 @@ IAE6kTSMMHC6bVbrbS/CC8hRW8m7yD3LUa1EjFJmRWXsCQ==
 
         if (certificate == null)
         {
-            patcher.Logger.Log("Generation failed, using fallback");
+            patcher.Logger.Warning("Certificate generation failed, using the fallback certificate");
             patcher.Info.PemData = FALLBACK_CERT;
             return true;
         }
@@ -84,8 +84,6 @@ IAE6kTSMMHC6bVbrbS/CC8hRW8m7yD3LUa1EjFJmRWXsCQ==
         pemWriter.WriteObject(new Org.BouncyCastle.Utilities.IO.Pem.PemObject("CERTIFICATE", certificate.GetEncoded()));
         pemWriter.WriteObject(keyPair.Private);
         patcher.Info.PemData = stringWriter.ToString();
-
-        patcher.Logger.Log("Done");
 
         return true;
     }

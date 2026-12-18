@@ -453,4 +453,40 @@
         <Setter Property="SelectedTabColor" Value="{AppThemeBinding Light={StaticResource DarkGray}, Dark={StaticResource LightGray}}" />
     </Style>
 
+    <!-- Shared building blocks for the app's pages -->
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Stroke" Value="{StaticResource Primary}" />
+        <Setter Property="Background" Value="{StaticResource Primary}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
+        <Setter Property="Padding" Value="10" />
+        <Setter Property="Margin" Value="20,0,20,10" />
+    </Style>
+
+    <Style x:Key="PrimaryButton" TargetType="Border">
+        <Setter Property="Stroke" Value="{StaticResource Light}" />
+        <Setter Property="Background" Value="{StaticResource Light}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
+        <Setter Property="Padding" Value="10" />
+        <Setter Property="Margin" Value="20,0,20,10" />
+    </Style>
+
+    <Style x:Key="PrimaryButtonLabel" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Primary}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="HorizontalTextAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="SecondaryButton" TargetType="Border">
+        <Setter Property="Stroke" Value="{StaticResource Primary}" />
+        <Setter Property="Background" Value="{StaticResource Primary}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
+        <Setter Property="Padding" Value="12,8" />
+    </Style>
+
+    <Style x:Key="SecondaryButtonLabel" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalTextAlignment" Value="Center" />
+    </Style>
+
 </ResourceDictionary>

@@ -37,7 +37,7 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
 
         private void LoadCerts(string pemData)
         {
-            _logger.Log("Reading certificates");
+            _logger.Debug("Reading certificates");
 
             using (var reader = new StringReader(pemData))
             {
@@ -62,16 +62,15 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
         {
             /* This isn't necessary and should make it so on Quest it won't keep screaming at the user that they should restore the app, until they patch it at least.
             
-            _logger.Log("Signing with V1, this can take a few");
+            _logger.Debug("Signing with V1");
             SignV1(apkPath);*/
 
-            _logger.Log("Aligning");
+            _logger.Debug("Aligning");
             APKAligner.AlignApk(apkPath);
 
-            _logger.Log("Signing with V2");
+            _logger.Debug("Signing with V2");
             SignV2(apkPath);
 
-            _logger.Log("Done");
         }
 
         #region V1
@@ -304,7 +303,7 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
                 bytes[2] = sizeBytes[1];
                 bytes[3] = sizeBytes[2];
                 bytes[4] = sizeBytes[3];
-                fs.Read(bytes, 5, (int)size);
+                fs.ReadExactly(bytes, 5, (int)size);
                 digests.Add(_sha.ComputeHash(bytes));
             }
             return digests;

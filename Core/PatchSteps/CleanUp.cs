@@ -1,12 +1,14 @@
-﻿using System.IO;
+using System.IO;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class CleanUp : IPatchStep
+internal class CleanUp : SyncPatchStep
 {
-    public bool Run(Patcher patcher)
+    public override string Name => "Clean up";
+
+    protected override bool Run(Patcher patcher)
     {
-        patcher.Logger.Log("Cleaning up");
+        patcher.Logger.Debug("Removing temporary patch files");
 
         try
         {
@@ -19,9 +21,10 @@ internal class CleanUp : IPatchStep
             string extraLibPath = Path.Combine(patcher.Args.TempDirectory, "extraLibraries.zip");
             DeleteFile(extraLibPath);
         }
-        catch
+        catch (System.Exception ex)
         {
-            patcher.Logger.Log("Failed to clean up leftover data.");
+            // Not fatal, the patched APKs are already written.
+            patcher.Logger.Warning($"Failed to clean up leftover data: {ex.Message}");
         }
 
         return true;

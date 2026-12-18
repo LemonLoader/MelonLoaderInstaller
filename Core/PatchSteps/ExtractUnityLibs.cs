@@ -1,15 +1,19 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.IO;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class ExtractUnityLibs : IPatchStep
+internal class ExtractUnityLibs : SyncPatchStep
 {
-    public bool Run(Patcher patcher)
+    public override string Name => "Extract Unity libraries";
+
+    protected override bool Run(Patcher patcher)
     {
         // we probably got it from the MelonLoader.UnityDependencies repo
         if (!File.Exists(patcher.Args.UnityDependenciesPath))
             return true;
+
+        patcher.Logger.Debug($"Extracting local Unity dependencies [ {patcher.Args.UnityDependenciesPath} ]");
 
         using FileStream zipStream = new(patcher.Args.UnityDependenciesPath, FileMode.Open);
         using ZipArchive archive = new(zipStream, ZipArchiveMode.Read);

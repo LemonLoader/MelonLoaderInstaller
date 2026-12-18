@@ -1,39 +1,105 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="MelonLoader.Installer.App.Views.PatchingConsolePage">
-    
-    <Grid RowDefinitions="Auto, *, Auto">
-        <Label x:Name="TitleLabel"
-               Grid.Row="0"
-               Text="Patching..."
-               FontSize="Title"
-               FontAttributes="Bold"
-               TextColor="{StaticResource Light}"
-               Padding="25" />
-        <Border Grid.Row="1"
+             xmlns:services="clr-namespace:MelonLoader.Installer.App.Services"
+             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             x:Class="MelonLoader.Installer.App.Views.PatchingConsolePage"
+             x:DataType="viewmodels:PatchingConsoleViewModel"
+             Shell.TabBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto, Auto, *, Auto, Auto"
+          Padding="0,0,0,10">
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*, Auto"
+              Padding="25,25,25,5">
+            <Label Text="{Binding Title}"
+                   FontSize="Title"
+                   FontAttributes="Bold"
+                   TextColor="{Binding TitleColor}" />
+            <ActivityIndicator Grid.Column="1"
+                               IsRunning="{Binding IsRunning}"
+                               IsVisible="{Binding IsRunning}"
+                               Color="{StaticResource Light}"
+                               HeightRequest="28"
+                               WidthRequest="28" />
+        </Grid>
+
+        <Label Grid.Row="1"
+               Text="{Binding Phase}"
+               TextColor="{StaticResource ExtraLight}"
+               FontSize="Small"
+               LineBreakMode="WordWrap"
+               Padding="25,0,25,10" />
+
+        <Border Grid.Row="2"
                 Stroke="{StaticResource Primary}"
                 Background="{StaticResource Primary}"
                 StrokeShape="RoundRectangle 15,15,15,15"
                 Padding="10"
                 Margin="20,0,20,10">
-            <ScrollView x:Name="LogScrollView">
-                <Label x:Name="LogLabel"
-                       LineBreakMode="WordWrap" />
-            </ScrollView>
+            <CollectionView ItemsSource="{Binding Entries}"
+                            ItemsUpdatingScrollMode="KeepLastItemInView"
+                            SelectionMode="None">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="services:LogEntry">
+                        <Grid ColumnDefinitions="Auto, *"
+                              ColumnSpacing="8"
+                              Padding="0,1">
+                            <Label Text="{Binding TimeText}"
+                                   FontSize="11"
+                                   TextColor="{StaticResource MidGray}"
+                                   VerticalOptions="Start" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding Message}"
+                                   FontSize="12"
+                                   TextColor="{Binding MessageColor}"
+                                   LineBreakMode="WordWrap" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
         </Border>
-        <Border  x:Name="GoBackButton"
-                 Grid.Row="2"
-                 Stroke="{StaticResource Light}"
-                 Background="{StaticResource Light}"
-                 StrokeShape="RoundRectangle 15,15,15,15"
-                 Padding="10"
-                 Margin="20,0,20,10">
 
-            <Label Text="Go Back"
-                   TextColor="{StaticResource Primary}"
+        <Grid Grid.Row="3"
+              ColumnDefinitions="Auto, *, Auto, Auto"
+              ColumnSpacing="8"
+              Padding="20,0,20,10">
+            <Switch IsToggled="{Binding ShowDetails}"
+                    OnColor="{StaticResource Primary}"
+                    ThumbColor="{StaticResource Light}"
+                    VerticalOptions="Center" />
+            <Label Grid.Column="1"
+                   Text="Show details"
+                   TextColor="{StaticResource ExtraLight}"
                    FontSize="Small"
-                   HorizontalTextAlignment="Center" />
+                   VerticalOptions="Center" />
+            <Border Grid.Column="2"
+                    Style="{StaticResource SecondaryButton}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CopyLogCommand}" />
+                </Border.GestureRecognizers>
+                <Label Text="Copy log"
+                       Style="{StaticResource SecondaryButtonLabel}" />
+            </Border>
+            <Border Grid.Column="3"
+                    Style="{StaticResource SecondaryButton}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ShareLogCommand}" />
+                </Border.GestureRecognizers>
+                <Label x:Name="ShareLabel"
+                       Text="Share log"
+                       Style="{StaticResource SecondaryButtonLabel}" />
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4"
+                IsVisible="{Binding IsFinished}"
+                Style="{StaticResource PrimaryButton}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+            </Border.GestureRecognizers>
+            <Label Text="Go Back"
+                   Style="{StaticResource PrimaryButtonLabel}" />
         </Border>
     </Grid>
 </ContentPage>

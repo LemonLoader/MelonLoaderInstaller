@@ -1,13 +1,15 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.IO;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class ExtractDependencies : IPatchStep
+internal class ExtractDependencies : SyncPatchStep
 {
-    public bool Run(Patcher patcher)
+    public override string Name => "Extract MelonLoader files";
+
+    protected override bool Run(Patcher patcher)
     {
-        patcher.Logger.Log("Extracting Dependencies");
+        patcher.Logger.Debug($"Extracting [ {patcher.Args.MelonDataPath} ] to [ {patcher.Info.LemonDataDirectory} ]");
 
         {
             using FileStream zipStream = new(patcher.Args.MelonDataPath, FileMode.Open);

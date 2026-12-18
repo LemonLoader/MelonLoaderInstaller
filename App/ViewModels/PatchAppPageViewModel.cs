@@ -1,4 +1,3 @@
-﻿using MelonLoader.Installer.App.Utils;
 using MelonLoader.Installer.Core;
 using System.IO.Compression;
 using System.Windows.Input;
@@ -7,23 +6,25 @@ namespace MelonLoader.Installer.App.ViewModels;
 
 public class PatchAppPageViewModel : BindableObject
 {
-    public static UnityApplicationFinder.Data CurrentAppData
-    {
-        get => _currentAppData ?? _dummyAppData;
-        set
-        {
-            if (PatchRunner.IsPatching)
-            {
-                PopupHelper.Toast("Currently patching, cannot change apps.").Wait();
-                return;
-            }
-
-            _currentAppData = value;
-        }
-    }
-
     private static readonly UnityApplicationFinder.Data _dummyAppData = new("No app selected.", "Please choose one from the apps tab.", UnityApplicationFinder.Status.Unpatched, UnityApplicationFinder.Source.None, [], null);
     private static UnityApplicationFinder.Data? _currentAppData;
+
+    public static UnityApplicationFinder.Data CurrentAppData => _currentAppData ?? _dummyAppData;
+
+    /// <summary>
+    /// Selects the app to patch. Refused while a patch is running.
+    /// </summary>
+    public static bool TrySelectApp(UnityApplicationFinder.Data data)
+    {
+        if (PatchCoordinator.IsBusy)
+        {
+            _ = PopupHelper.Toast("Currently patching, cannot change apps.");
+            return false;
+        }
+
+        _currentAppData = data;
+        return true;
+    }
 
     public ICommand PatchTappedCommand { get; }
     public ICommand CustomPatchCommand { get; }
@@ -32,32 +33,42 @@ public class PatchAppPageViewModel : BindableObject
 
     public PatchAppPageViewModel()
     {
-        PatchTappedCommand = new Command(PatchWithoutLocalDeps);
-        CustomPatchCommand = new Command(SelectCustomPatch);
-        PatchLocalTappedCommand = new Command(SelectLocalDepsWithPatch);
-        RestoreTappedCommand = new Command(RestoreUnpatchedAPK);
+        PatchTappedCommand = new Command(async () => await DoPatch());
+        CustomPatchCommand = new Command(async () => await SelectCustomPatch());
+        PatchLocalTappedCommand = new Command(async () => await SelectLocalDepsWithPatch());
+        RestoreTappedCommand = new Command(async () => await RestoreUnpatchedAPK());
     }
 
-    private async void PatchWithoutLocalDeps()
+    private static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
     {
-        await DoPatch();
+        try
+        {
+            return await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = new FilePickerFileType(types) });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("File picker failed", ex);
+            await PopupHelper.Toast("Couldn't open the file picker.");
+            return null;
+        }
     }
 
-    private async void SelectCustomPatch()
+    private static async Task SelectCustomPatch()
     {
-        FilePickerFileType dllType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+        if (PatchCoordinator.IsBusy)
         {
-            { DevicePlatform.Android, [ "*/*" ] },
-            { DevicePlatform.WinUI, [ ".dll" ] }
-        });
-
-        var result = await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = dllType });
-        
-        if (result == null)
-        {
-            await PopupHelper.Toast("No file selected.");
+            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
             return;
         }
+
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "*/*" } },
+            { DevicePlatform.WinUI, new[] { ".dll" } }
+        });
+
+        if (result == null)
+            return;
 
         if (!result.FileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
@@ -65,102 +76,86 @@ public class PatchAppPageViewModel : BindableObject
             return;
         }
 
-        string patchPath = result.FullPath;
-
-        if (!File.Exists(patchPath))
+        if (!File.Exists(result.FullPath))
         {
             await PopupHelper.Toast("Selected file does not exist.");
             return;
         }
 
-        if (PatchRunner.IsPatching)
-        {
-            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
-            return;
-        }
-
-        bool loadResult = Plugin.LoadPlugin(patchPath, out bool added);
-
+        bool loadResult = Plugin.LoadPlugin(result.FullPath, out bool added, AppLog.Logger);
         if (!loadResult)
         {
             await PopupHelper.Toast("Selected file is not a valid LemonLoader plugin.");
             return;
         }
 
+        AppLog.Info($"{(added ? "Added" : "Removed")} plugin(s) from {result.FileName}. Loaded: {string.Join(", ", Plugin.Loaded.Select(p => p.Name))}");
         await PopupHelper.Toast((added ? "Added " : "Removed ") + "selected plugin.");
     }
 
-    private async void SelectLocalDepsWithPatch()
+    private static async Task SelectLocalDepsWithPatch()
     {
-        FilePickerFileType zipType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+        FileResult? result = await PickFile(new()
         {
-            { DevicePlatform.Android, [ "application/zip" ] },
-            { DevicePlatform.WinUI, [ ".zip" ] }
+            { DevicePlatform.Android, new[] { "application/zip" } },
+            { DevicePlatform.WinUI, new[] { ".zip" } }
         });
 
+        if (result == null)
+            return;
+
+        string? problem = await Task.Run(() => CheckUnityDependencies(result.FullPath));
+        if (problem != null)
+        {
+            await PopupHelper.Toast(problem);
+            return;
+        }
+
+        await DoPatch(result.FullPath);
+    }
+
+    /// <returns>Why the zip can't be used, or null if it looks fine.</returns>
+    private static string? CheckUnityDependencies(string path)
+    {
         try
         {
-            var result = await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = zipType });
-            if (result != null)
-            {
-                try
-                {
-                    using FileStream apkStream = new(result.FullPath, FileMode.Open);
-                    using ZipArchive archive = new(apkStream, ZipArchiveMode.Read);
+            using FileStream stream = File.OpenRead(path);
+            using ZipArchive archive = new(stream, ZipArchiveMode.Read);
 
-                    bool hasArm64Dir = archive.Entries.Any(a => a.FullName.Contains("arm64-v8a"));
+            if (!archive.Entries.Any(a => a.FullName.Contains("arm64-v8a")))
+                return "Selected zip does not contain ARM64 libraries and cannot be used.";
 
-                    if (!hasArm64Dir)
-                    {
-                        await PopupHelper.Toast("Selected zip does not contain ARM64 libraries and cannot be used.");
-                        return;
-                    }
+            if ((archive.GetEntry("Libs/arm64-v8a/libunity.so") ?? archive.GetEntry("arm64-v8a/libunity.so")) == null)
+                return "Selected zip does not contain libunity.so and cannot be used.";
 
-                    var unityLib = archive.GetEntry("Libs/arm64-v8a/libunity.so") ?? archive.GetEntry("arm64-v8a/libunity.so");
-
-                    if (unityLib == null)
-                    {
-                        await PopupHelper.Toast("Selected zip does not contain libunity.so and cannot be used.");
-                        return;
-                    }
-
-                    await DoPatch(result.FullPath);
-                }
-                catch (Exception ex)
-                {
-                    await PopupHelper.Toast("Selected zip is invalid.");
-
-                    System.Diagnostics.Debug.WriteLine(ex);
-
-                    return;
-                }
-            }
+            return null;
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine(ex);
+            AppLog.Error($"Unity dependencies zip {path} is invalid", ex);
+            return "Selected zip is invalid.";
         }
     }
 
     private static async Task DoPatch(string? localDepsPath = null)
     {
-        if (PatchRunner.IsPatching)
-        {
-            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
-            return;
-        }
-
         if (_currentAppData == null)
         {
             await PopupHelper.Toast("No app selected.", CommunityToolkit.Maui.Core.ToastDuration.Short);
             return;
         }
 
-        await PatchRunner.Begin(CurrentAppData, localDepsPath);
+        await PatchCoordinator.PatchAsync(_currentAppData, localDepsPath);
     }
 
-    private async void RestoreUnpatchedAPK()
+    private static async Task RestoreUnpatchedAPK()
     {
-        await PatchRunner.BeginRestore(CurrentAppData);
+        if (_currentAppData == null)
+        {
+            await PopupHelper.Toast("No app selected.", CommunityToolkit.Maui.Core.ToastDuration.Short);
+            return;
+        }
+
+        await PatchCoordinator.RestoreAsync(_currentAppData);
     }
 }

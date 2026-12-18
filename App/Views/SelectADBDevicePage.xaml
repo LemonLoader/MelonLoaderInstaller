@@ -2,121 +2,75 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MelonLoader.Installer.App.Views.SelectADBDevicePage"
-             xmlns:local="clr-namespace:MelonLoader.Installer.App.Views"
              xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
-             xmlns:mi="http://www.aathifmahir.com/dotnet/2022/maui/icons">
+             xmlns:adb="clr-namespace:AdvancedSharpAdbClient.Models;assembly=AdvancedSharpAdbClient"
+             xmlns:mi="http://www.aathifmahir.com/dotnet/2022/maui/icons"
+             x:DataType="viewmodels:SelectADBDevicePageViewModel"
+             x:Name="Page">
 
-    <ContentPage.BindingContext>
-        <viewmodels:SelectADBDevicePageViewModel />
-    </ContentPage.BindingContext>
-
-    <ListView ItemsSource="{Binding Devices}"
-              HasUnevenRows="True"
-              SelectionMode="None"
-              SeparatorVisibility="None">
-        <ListView.Header>
+    <CollectionView ItemsSource="{Binding Devices}"
+                    SelectionMode="None">
+        <CollectionView.Header>
             <Grid Padding="25"
                   RowSpacing="10"
-                  RowDefinitions="2*"
-                  ColumnDefinitions="3*,*">
-                <Label Grid.Row="0"
-                       Grid.Column="0"
-                       Text="Select an ADB device."
+                  RowDefinitions="Auto,Auto"
+                  ColumnDefinitions="*,Auto">
+                <Label Text="Select an ADB device."
                        FontSize="Title"
                        FontAttributes="Bold"
                        TextColor="{StaticResource Light}" />
 
-                <Button Grid.Row="0"
-                        Grid.Column="1"
+                <Button Grid.Column="1"
                         Text="{mi:SegoeFluent Refresh, IconSize=Medium, IconColor={StaticResource Light}}"
+                        ToolTipProperties.Text="Refresh"
                         BorderWidth="0"
                         BorderColor="Transparent"
-                        HorizontalOptions="EndAndExpand"
-                        Command="{Binding RefreshButtonCommand}"/>
+                        Command="{Binding RefreshButtonCommand}" />
+
+                <Label Grid.Row="1"
+                       Grid.ColumnSpan="2"
+                       Text="{Binding StatusText}"
+                       FontSize="Small"
+                       TextColor="{StaticResource ExtraLight}" />
             </Grid>
-        </ListView.Header>
-        <ListView.ItemTemplate>
-            <DataTemplate>
-                <ViewCell>
-                    <Border Stroke="{StaticResource Dark}"
-                            Background="{StaticResource Dark}"
-                            StrokeShape="Rectangle">
-                        <Border Stroke="{StaticResource Primary}"
-                                Background="{StaticResource Primary}"
-                                StrokeShape="RoundRectangle 15,15,15,15"
-                                Padding="10"
-                                Margin="20,0,20,10">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+        </CollectionView.Header>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="adb:DeviceData">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="{Binding Model}"
+                               TextColor="{StaticResource Light}"
+                               FontAttributes="Bold"
+                               FontSize="Medium" />
+                        <Label Text="{Binding Serial}"
+                               TextColor="{StaticResource ExtraLight}"
+                               FontSize="Micro" />
+                        <Label Text="{Binding State}"
+                               TextColor="{StaticResource ExtraLight}"
+                               FontSize="Micro" />
 
-                                <Label Grid.Row="0"
-                                       Grid.Column="0"
-                                       Text="{Binding Model}"
-                                       TextColor="{StaticResource Light}"
-                                       FontAttributes="Bold"
-                                       FontSize="Medium" />
-                                <Label Grid.Row="1"
-                                       Grid.Column="0"
-                                       Text="{Binding Serial}"
-                                       TextColor="{StaticResource ExtraLight}"
-                                       FontSize="Micro" />
-
-                                <Border Grid.Row="2"
-                                        Grid.Column="0"
-                                        Stroke="{StaticResource Light}"
-                                        Background="{StaticResource Light}"
-                                        StrokeShape="RoundRectangle 15,15,15,15"
-                                        Padding="10"
-                                        Margin="0,10,0,0">
-                                    <Border.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:SelectADBDevicePage}}, Path=BindingContext.DeviceTappedCommand}"
-                                                              CommandParameter="{Binding}" />
-                                    </Border.GestureRecognizers>
-
-                                    <Label Grid.Row="1"
-                                           Grid.Column="0"
-                                           Text="Use this Device"
-                                           TextColor="{StaticResource Primary}"
-                                           FontSize="Small"
-                                           HorizontalTextAlignment="Center" />
-                                </Border>
-                            </Grid>
+                        <Border Style="{StaticResource PrimaryButton}"
+                                Margin="0,10,0,0">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding BindingContext.DeviceTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                                                      CommandParameter="{Binding}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="Use this Device"
+                                   Style="{StaticResource PrimaryButtonLabel}" />
                         </Border>
-                    </Border>
-                </ViewCell>
-            </DataTemplate>
-        </ListView.ItemTemplate>
-        <ListView.Footer>
-            <Grid Padding="25"
-                  RowSpacing="10"
-                  RowDefinitions="2*">
-                <Border Grid.Row="0"
-                        Grid.Column="0"
-                        Stroke="{StaticResource Light}"
-                        Background="{StaticResource Light}"
-                        StrokeShape="RoundRectangle 15,15,15,15"
-                        Padding="10"
-                        Margin="0,10,0,0">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type local:SelectADBDevicePage}}, Path=BindingContext.ContinueTappedCommand}"
-                                              CommandParameter="{Binding}" />
-                    </Border.GestureRecognizers>
-
-                    <Label Grid.Row="0"
-                           Grid.Column="0"
-                           Text="Continue Without a Device"
-                           TextColor="{StaticResource Primary}"
-                           FontSize="Small"
-                           HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
                 </Border>
-            </Grid>
-        </ListView.Footer>
-    </ListView>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+        <CollectionView.Footer>
+            <Border Style="{StaticResource PrimaryButton}"
+                    Margin="25,10,25,25">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ContinueTappedCommand}" />
+                </Border.GestureRecognizers>
+                <Label Text="Continue Without a Device"
+                       Style="{StaticResource PrimaryButtonLabel}" />
+            </Border>
+        </CollectionView.Footer>
+    </CollectionView>
 </ContentPage>

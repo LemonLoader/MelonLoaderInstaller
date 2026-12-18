@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -9,8 +9,10 @@ namespace MelonLoader.Installer.Core.PatchSteps;
 
 // based a lot on
 // https://github.com/Lauriethefish/QuestPatcher/blob/main/QuestPatcher.Core/Patching/PatchingManager.cs
-internal class PatchManifest : IPatchStep
+internal class PatchManifest : SyncPatchStep
 {
+    public override string Name => "Patch Android manifest";
+
     private static readonly Uri AndroidNamespaceUri = new("http://schemas.android.com/apk/res/android");
 
     private const int NameAttributeResourceId = 16842755;
@@ -30,7 +32,7 @@ internal class PatchManifest : IPatchStep
     private Patcher? _patcher;
     private IPatchLogger? _logger;
 
-    public bool Run(Patcher patcher)
+    protected override bool Run(Patcher patcher)
     {
         _patcher = patcher;
         _logger = patcher.Logger;
@@ -58,7 +60,7 @@ internal class PatchManifest : IPatchStep
         AddStandardPermissions(manifest);
         AddApplicationFlags(manifest);
 
-        _logger?.Log("Writing modified manifest");
+        _logger?.Debug($"Writing modified manifest to [ {Path.GetFileName(apkPath)} ]");
 
         using MemoryStream saveStream = new();
         AxmlSaver.SaveDocument(saveStream, manifest);
@@ -67,7 +69,6 @@ internal class PatchManifest : IPatchStep
 
         saveStream.CopyTo(manifestStream);
 
-        _logger?.Log("Done");
     }
 
     private void AddStandardPermissions(AxmlElement manifest)
@@ -78,7 +79,7 @@ internal class PatchManifest : IPatchStep
         {
             if (existingPermissions.Contains(permission)) { continue; } // Do not add existing permissions
 
-            _logger!.Log($"Adding permission {permission}");
+            _logger!.Debug($"Adding permission {permission}");
             AxmlElement permElement = new("uses-permission");
             AddNameAttribute(permElement, permission);
             manifest.Children.Add(permElement);
@@ -90,20 +91,20 @@ internal class PatchManifest : IPatchStep
         AxmlElement appElement = manifest.Children.Single(element => element.Name == "application");
         if (!appElement.Attributes.Any(attribute => attribute.Name == "debuggable"))
         {
-            _logger!.Log("Adding debuggable flag");
+            _logger!.Debug("Adding debuggable flag");
             appElement.Attributes.Add(new("debuggable", AndroidNamespaceUri, DebuggableAttributeResourceId, true));
         }
 
         if (!appElement.Attributes.Any(attribute => attribute.Name == "requestLegacyExternalStorage"))
         {
-            _logger!.Log("Adding legacy external storage flag");
+            _logger!.Debug("Adding legacy external storage flag");
             appElement.Attributes.Add(new("requestLegacyExternalStorage", AndroidNamespaceUri, LegacyStorageAttributeResourceId, true));
         }
 
         // This has only been an issue for split APKs
         if (_patcher!.Args.IsSplit)
         {
-            _logger!.Log("Patching extract native libraries flag");
+            _logger!.Debug("Patching extract native libraries flag");
             AxmlAttribute? extract = appElement.Attributes.FirstOrDefault(attribute => attribute.Name == "extractNativeLibs");
             if (extract != null)
                 extract.Value = true;

@@ -55,7 +55,7 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
         public byte[] ReadBytes(int count)
         {
             byte[] bytes = new byte[count];
-            Stream.Read(bytes, 0, count);
+            Stream.ReadExactly(bytes, 0, count);
             return bytes;
         }
 

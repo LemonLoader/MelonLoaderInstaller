@@ -1,66 +1,93 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
+using System.Runtime.Versioning;
 
-namespace MelonLoader.Installer.Core
+namespace MelonLoader.Installer.Core;
+
+public abstract class Plugin
 {
-    public abstract class Plugin
+    internal static readonly List<Plugin> LoadedPlugins = [];
+
+    /// <summary>
+    /// Plugins that will be used by the next patch.
+    /// </summary>
+    public static IReadOnlyList<Plugin> Loaded => LoadedPlugins;
+
+    public static void ClearPlugins()
     {
-        internal static readonly List<Plugin> LoadedPlugins = new List<Plugin>();
+        LoadedPlugins.Clear();
+    }
 
-        public static void ClearPlugins()
+    /// <summary>
+    /// Loads plugins from an assembly on disk. Loading the same plugin again removes it (toggle).
+    /// Not available in the browser, where hosts should add plugin instances with <see cref="AddPlugin"/>.
+    /// </summary>
+    [UnsupportedOSPlatform("browser")]
+    [RequiresUnreferencedCode("Plugins are loaded by reflection.")]
+    public static bool LoadPlugin(string pluginPath, out bool added, IPatchLogger? logger = null)
+    {
+        added = false;
+        try
         {
-            LoadedPlugins.Clear();
-        }
+            Assembly pluginAssembly = Assembly.LoadFile(pluginPath);
 
-        public static bool LoadPlugin(string pluginPath, out bool added)
-        {
-            added = false;
-            try
-            {
-                Assembly pluginAssembly = Assembly.LoadFile(pluginPath);
-                if (pluginAssembly == null)
-                    return false;
-
-                var pluginInstances = pluginAssembly.GetTypes()
+            Plugin[] pluginInstances = pluginAssembly.GetTypes()
                 .Where(type => !type.IsAbstract && typeof(Plugin).IsAssignableFrom(type))
-                .Select(type => (Plugin)Activator.CreateInstance(type))
-                .Where(instance => instance != null);
+                .Select(type => Activator.CreateInstance(type) as Plugin)
+                .OfType<Plugin>()
+                .ToArray();
 
-                foreach (Plugin pluginInstance in pluginInstances)
-                {
-                    if (LoadedPlugins.Any(p => p.Name == pluginInstance.Name))
-                        LoadedPlugins.RemoveAll(p => p.Name == pluginInstance.Name);
-                    else
-                    {
-                        added = true;
-                        LoadedPlugins.Add(pluginInstance);
-                    }
-                }
-
-                return true;
-            }
-            catch (Exception ex)
+            if (pluginInstances.Length == 0)
             {
-                System.Diagnostics.Debug.WriteLine(ex);
+                logger?.Warning($"{pluginPath} does not contain any LemonLoader plugins.");
                 return false;
             }
-        }
 
-        /// <summary>
-        /// Name of the patch plugin, used for logging and identification
-        /// </summary>
-        public abstract string Name { get; }
-        /// <summary>
-        /// Array of compatible package names that this plugin can work with. e.g. ["com.example.package1", "com.example.package2"]
-        /// </summary>
-        public abstract string[] CompatiblePackages { get; }
-        /// <summary>
-        /// Called when the InstallPlugins patch step is ran
-        /// </summary>
-        public abstract bool Run(Patcher patcher);
+            foreach (Plugin pluginInstance in pluginInstances)
+                added |= TogglePlugin(pluginInstance);
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger?.Error($"Failed to load plugin from {pluginPath}", ex);
+            System.Diagnostics.Debug.WriteLine(ex);
+            return false;
+        }
     }
+
+    /// <summary>
+    /// Adds a plugin instance, replacing any loaded plugin with the same name.
+    /// </summary>
+    public static void AddPlugin(Plugin plugin)
+    {
+        LoadedPlugins.RemoveAll(p => p.Name == plugin.Name);
+        LoadedPlugins.Add(plugin);
+    }
+
+    /// <returns>true if the plugin was added, false if it was already loaded and got removed.</returns>
+    private static bool TogglePlugin(Plugin plugin)
+    {
+        if (LoadedPlugins.RemoveAll(p => p.Name == plugin.Name) > 0)
+            return false;
+
+        LoadedPlugins.Add(plugin);
+        return true;
+    }
+
+    /// <summary>
+    /// Name of the patch plugin, used for logging and identification
+    /// </summary>
+    public abstract string Name { get; }
+    /// <summary>
+    /// Array of compatible package names that this plugin can work with. e.g. ["com.example.package1", "com.example.package2"]
+    /// </summary>
+    public abstract string[] CompatiblePackages { get; }
+    /// <summary>
+    /// Called when the InstallPlugins patch step is ran
+    /// </summary>
+    public abstract bool Run(Patcher patcher);
 }

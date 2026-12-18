@@ -1,33 +1,47 @@
-﻿using CommunityToolkit.Maui.Core;
+using CommunityToolkit.Maui.Core;
 
 namespace MelonLoader.Installer.App.Utils;
 
+/// <summary>
+/// Alerts, questions and toasts. Safe to call from any thread: everything is marshalled to the UI thread.
+/// </summary>
 public static class PopupHelper
 {
+    private static Page? CurrentPage => Application.Current?.Windows.FirstOrDefault()?.Page;
+
     /// <summary>
-    /// Shows a pop up with text. Best for showing errors.
-    /// Uses an alert on Windows because it looks better and makes more sense.
+    /// Shows a short, non-blocking message. Uses a toast on Android and an alert on Windows,
+    /// where toasts are easy to miss.
     /// </summary>
-    /// <param name="message">Description</param>
-    /// <param name="title">Title of alert; only applicable to Windows</param>
-    /// <param name="duration">Duration of alert; only applicable to Android</param>
-    public static async Task Toast(string message, ToastDuration duration = ToastDuration.Long, string title = "")
+    public static Task Toast(string message, ToastDuration duration = ToastDuration.Long, string title = "")
     {
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+        {
 #if ANDROID
-        var toast = CommunityToolkit.Maui.Alerts.Toast.Make(message, duration);
-        await toast.Show();
+            await CommunityToolkit.Maui.Alerts.Toast.Make(message, duration).Show();
 #else
-        await Application.Current!.MainPage!.DisplayAlert(title, message, "Ok");
+            if (CurrentPage is Page page)
+                await page.DisplayAlertAsync(title, message, "OK");
 #endif
+        });
     }
 
-    public static async Task Alert(string message, string title, string cancel = "Ok")
+    public static Task Alert(string message, string title, string cancel = "OK")
     {
-        await Application.Current!.MainPage!.DisplayAlert(title, message, cancel);
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            if (CurrentPage is Page page)
+                await page.DisplayAlertAsync(title, message, cancel);
+        });
     }
 
-    public static async Task<bool> TwoAnswerQuestion(string message, string title, string yes, string no)
+    public static Task<bool> TwoAnswerQuestion(string message, string title, string yes, string no)
     {
-        return await Application.Current!.MainPage!.DisplayAlert(title, message, yes, no);
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            if (CurrentPage is Page page)
+                return await page.DisplayAlertAsync(title, message, yes, no);
+            return false;
+        });
     }
 }
