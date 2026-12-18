@@ -142,7 +142,7 @@ public sealed class PatchSession
             // Keep a previous data backup (it may be the only copy of the user's saves); clear everything else.
             foreach (string entry in Directory.EnumerateFileSystemEntries(_tempPath))
             {
-                if (entry == _dataBackupPath)
+                if (entry == _dataBackupPath || entry == _dataBackupPath + ".previous")
                     continue;
 
                 if (Directory.Exists(entry))
@@ -307,6 +307,15 @@ public sealed class PatchSession
 
         try
         {
+            // Pull into a clean folder so files deleted since an earlier backup don't come back; keep the earlier one as .previous.
+            if (Directory.Exists(_dataBackupPath))
+            {
+                string previous = _dataBackupPath + ".previous";
+                if (Directory.Exists(previous))
+                    Directory.Delete(previous, true);
+                Directory.Move(_dataBackupPath, previous);
+            }
+
             await ADBManager.PullDirectoryToPath($"/sdcard/Android/data/{_data.PackageName}", _dataBackupPath, true, _logger);
         }
         catch (Exception ex) when (ex is AdbException or IOException)
@@ -350,16 +359,30 @@ public sealed class PatchSession
         _logger.Info("Asset restore complete");
 
         string dataBackupPath = Path.Combine(_dataBackupPath, _data.PackageName);
-        if (!Directory.Exists(dataBackupPath) || Directory.GetFileSystemEntries(dataBackupPath).Length == 0)
+        if (!Directory.Exists(dataBackupPath) || !Directory.EnumerateFiles(dataBackupPath, "*", SearchOption.AllDirectories).Any())
             return;
 
-        _logger.Warning($"App data could not be restored automatically. The backup is kept at [ {dataBackupPath} ]");
+        Phase("Restoring app data");
+        _logger.Info("This can take a while for large games");
+
+        string deviceDataPath = $"/sdcard/Android/data/{_data.PackageName}";
+        try
+        {
+            await ADBManager.PushDirectoryToDevice(dataBackupPath, "/sdcard/Android/data/", _logger);
+            await ADBManager.FixAppDataPermissions(deviceDataPath, _logger);
+            _logger.Info("App data restored");
+            _logger.Debug($"The backup is kept at [ {dataBackupPath} ]");
+        }
+        catch (Exception ex) when (ex is AdbException or IOException)
+        {
+            _logger.Error($"App data could not be restored automatically. The backup is kept at [ {dataBackupPath} ]", ex);
 
 #if WINDOWS
-        bool open = await PopupHelper.TwoAnswerQuestion("Lemon is unable to restore app data, do you want to open the folder containing the back up now? It will not be deleted after patching is complete.", "Unable to Restore", "Yes", "No");
-        if (open)
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dataBackupPath}\"") { UseShellExecute = true });
+            bool open = await PopupHelper.TwoAnswerQuestion("Lemon couldn't restore the app's data. Do you want to open the folder containing the backup now? It will not be deleted.", "Unable to Restore", "Yes", "No");
+            if (open)
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dataBackupPath}\"") { UseShellExecute = true });
 #endif
+        }
     }
 
     /// <summary>
