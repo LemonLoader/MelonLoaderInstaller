@@ -18,7 +18,7 @@ public static class LemonDownloads
     public const string MelonDataReleaseApi = "https://api.github.com/repos/LemonLoader/MelonLoader/releases/latest";
     public const string MelonDataAssetPrefix = "melon_data";
 
-    public const string UnityDependencyUrlTemplate = "https://github.com/LavaGang/MelonLoader.UnityDependencies/releases/download/{0}/libunity.so.{1}";
+    public const string UnityDependencyUrlTemplate = "https://unity.bepinex.dev/android/{0}/{1}.zip";
     public const string ChinaUnityDependencyUrlTemplate = "https://github.com/LemonLoader/MelonLoader.UnityDependencies.China/releases/download/{0}/libunity.so.{1}";
 
     public const string UserAgent = "MelonLoaderInstaller/2.0";
@@ -42,7 +42,10 @@ public static class LemonDownloads
     public static string GetUnityDependencyUrl(UnityVersion version, string abi = "arm64-v8a")
     {
         string template = version.Type == UnityVersionType.China ? ChinaUnityDependencyUrlTemplate : UnityDependencyUrlTemplate;
-        return string.Format(template, version.ToStringWithoutType(), abi);
+        // BepIn's repo removes the final type from the version string but leaves the others; the China repo doesn't use them at all
+        string versionString = version.Type == UnityVersionType.China || version.Type == UnityVersionType.Final ? version.ToStringWithoutType() : version.ToString();
+
+        return string.Format(template, versionString, abi);
     }
 
     /// <summary>
