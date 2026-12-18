@@ -23,6 +23,7 @@
                Padding="25" />
         <Border Grid.Row="1"
                 x:Name="AppDisplay"
+                AutomationId="SelectedApp"
                 x:DataType="utils:UnityApplicationFinder+Data"
                 Stroke="{StaticResource Primary}"
                 Background="{StaticResource Primary}"
@@ -65,6 +66,7 @@
             </Grid>
         </Border>
         <Border Grid.Row="2"
+                AutomationId="PatchButton"
                 Stroke="{StaticResource Light}"
                 Background="{StaticResource Light}"
                 StrokeShape="RoundRectangle 15,15,15,15"
@@ -84,6 +86,7 @@
               RowDefinitions="Auto, Auto, Auto"
               VerticalOptions="EndAndExpand">
             <Border  x:Name="CustomPatchButton"
+                     AutomationId="CustomPatchButton"
                      Grid.Row="0"
                      Stroke="{StaticResource Primary}"
                      Background="{StaticResource Primary}"
@@ -100,6 +103,7 @@
                        HorizontalTextAlignment="Center" />
             </Border>
             <Border  x:Name="PatchLocalButton"
+                     AutomationId="PatchLocalButton"
                      Grid.Row="1"
                      Stroke="{StaticResource Primary}"
                      Background="{StaticResource Primary}"
@@ -116,6 +120,7 @@
                        HorizontalTextAlignment="Center" />
             </Border>
             <Border  x:Name="RestoreAPKButton"
+                     AutomationId="RestoreButton"
                      Grid.Row="2"
                      Stroke="{StaticResource Primary}"
                      Background="{StaticResource Primary}"

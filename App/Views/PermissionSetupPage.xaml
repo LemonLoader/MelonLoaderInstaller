@@ -32,7 +32,8 @@
                                TextColor="{StaticResource ExtraLight}"
                                FontSize="Small" />
 
-                        <Border Stroke="{Binding ButtonBackgroundColor}"
+                        <Border AutomationId="{Binding Kind, StringFormat='Grant{0}'}"
+                                Stroke="{Binding ButtonBackgroundColor}"
                                 Background="{Binding ButtonBackgroundColor}"
                                 StrokeShape="RoundRectangle 15,15,15,15"
                                 Padding="10"
@@ -53,6 +54,7 @@
         </CollectionView.ItemTemplate>
         <CollectionView.Footer>
             <Border Style="{StaticResource PrimaryButton}"
+                    AutomationId="ContinueButton"
                     Margin="25,10,25,25">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ContinueTappedCommand}" />
