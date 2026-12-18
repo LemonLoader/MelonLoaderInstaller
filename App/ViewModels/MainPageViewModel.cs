@@ -43,6 +43,9 @@ public class MainPageViewModel : BindableObject
                 StartAppSearch();
         });
 
+#if DEBUG
+        DebugHooks.RefreshApps = () => MainThread.BeginInvokeOnMainThread(StartAppSearch);
+#endif
         StartAppSearch();
     }
 

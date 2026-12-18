@@ -14,6 +14,11 @@ namespace MelonLoader.Installer.App.Utils
 
         public static void Reset() => _cachedDatas.Clear();
 
+        /// <summary>
+        /// Apps found by the last search.
+        /// </summary>
+        public static IReadOnlyCollection<Data> All => _cachedDatas.Values.ToArray();
+
         public static IEnumerable<Data> Find(CancellationToken token = default)
         {
 #if ANDROID

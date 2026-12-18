@@ -13,6 +13,7 @@
               ColumnDefinitions="*, Auto"
               Padding="25,25,25,5">
             <Label Text="{Binding Title}"
+                   AutomationId="ConsoleTitle"
                    FontSize="Title"
                    FontAttributes="Bold"
                    TextColor="{Binding TitleColor}" />
@@ -26,6 +27,7 @@
 
         <Label Grid.Row="1"
                Text="{Binding Phase}"
+               AutomationId="ConsolePhase"
                TextColor="{StaticResource ExtraLight}"
                FontSize="Small"
                LineBreakMode="WordWrap"
@@ -38,6 +40,7 @@
                 Padding="10"
                 Margin="20,0,20,10">
             <CollectionView ItemsSource="{Binding Entries}"
+                            AutomationId="ConsoleLog"
                             ItemsUpdatingScrollMode="KeepLastItemInView"
                             SelectionMode="None">
                 <CollectionView.ItemTemplate>
@@ -93,6 +96,7 @@
         </Grid>
 
         <Border Grid.Row="4"
+                AutomationId="GoBackButton"
                 IsVisible="{Binding IsFinished}"
                 Style="{StaticResource PrimaryButton}">
             <Border.GestureRecognizers>

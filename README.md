@@ -11,6 +11,16 @@ Installs MelonLoader onto APKs
 - Android SDK platform 36. `dotnet build -t:InstallAndroidDependencies -f net10.0-android` installs it.
 - Release signing uses `App/meloninstaller.keystore` with its password in `LEMON_KEYSTORE_PASS`. Without them the build is left unsigned/debug-signed.
 
+## Testing with debug builds
+Debug builds can be driven without tapping through the UI. Replies go to `Logs/installer.log` (and logcat tag `LemonDebug` on Android).
+- Android: `tools/lemon-debug.sh <serial> <command>`, for example `tools/lemon-debug.sh localhost:5557 patch com.some.game`
+- Windows: `MelonLoader.Installer.App.exe --lemon "device <serial>" --lemon "wait 15" --lemon "patch com.some.game"`
+
+Commands: `state`, `apps`, `tab <apps|permissions|patcher|devices>`, `select <pkg>`, `patch <pkg> [depsZip]`, `restore <pkg>`, `patchfile <apk>`, `refresh`, and on Windows `devices` and `device <serial>`.
+The main controls also have AutomationIds (for example `PatchButton` or `GrantAllFilesAccess`), which appear as resource-ids in `uiautomator dump`.
+
+A standalone debug APK (no Visual Studio deployment needed) is built with `dotnet build App -f net10.0-android -p:EmbedAssembliesIntoApk=true`.
+
 ## Logs
 Every patch or restore writes a log with a header describing the device, installer version, target app and plugins:
 - Android: `MelonLoader.Installer.App/Logs` in shared storage (or use **Share log** on the patching screen)

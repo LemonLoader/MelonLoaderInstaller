@@ -1,0 +1,179 @@
+#if DEBUG
+using MelonLoader.Installer.App.ViewModels;
+using MelonLoader.Installer.App.Views;
+
+namespace MelonLoader.Installer.App.Services;
+
+/// <summary>
+/// Debug-build-only remote control for testing without tapping through the UI.
+/// Android:  adb shell am broadcast -n com.lavagang.melonloader.installer/com.lavagang.melonloader.installer.DebugCommandReceiver --es cmd "patch com.some.game"
+/// Windows:  MelonLoader.Installer.App.exe --lemon "device emulator-5554" --lemon "patch com.some.game"
+/// Results are written to installer.log and to logcat/debug output with the tag LemonDebug.
+/// </summary>
+public static class DebugCommands
+{
+    public const string Help = """
+        Commands:
+          state                 permissions, busy flag, selected app, apps found, last result
+          apps                  list discovered Unity apps
+          tab <apps|permissions|patcher|devices>
+          select <package>      select an app and open the Patcher tab
+          patch <package> [unityDepsZip]
+          restore <package>
+          patchfile <apkPath>   patch a local APK file
+          devices               (Windows) list ADB devices
+          device <serial>       (Windows) select an ADB device
+          refresh               rescan apps
+        """;
+
+    private static string _lastResult = "none";
+
+    static DebugCommands()
+    {
+        PatchCoordinator.SessionCompleted += o => _lastResult = $"{(o.Success ? "SUCCESS" : "FAILURE")}: {o.Message}";
+    }
+
+    /// <summary>
+    /// Runs a command on the UI thread; the task completes when it (including any patch it started) is done.
+    /// </summary>
+    public static Task Run(string commandLine) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        try
+        {
+            await Execute(commandLine.Trim());
+        }
+        catch (Exception ex)
+        {
+            Reply($"'{commandLine}' failed: {ex}");
+        }
+    });
+
+    private static async Task Execute(string commandLine)
+    {
+        string[] parts = commandLine.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string cmd = parts.Length > 0 ? parts[0].ToLowerInvariant() : "help";
+        string arg = parts.Length > 1 ? parts[1] : "";
+
+        Reply($"> {commandLine}");
+
+        switch (cmd)
+        {
+            case "state":
+                Reply($"busy={PatchCoordinator.IsBusy} permissionsOk={PermissionService.HaveRequired()} " +
+                      $"permissions=[{string.Join(", ", PermissionService.GetStatuses().Select(p => $"{p.Kind}:{p.Granted}"))}] " +
+                      $"selected={PatchAppPageViewModel.CurrentAppData.PackageName} apps={UnityApplicationFinder.All.Count} " +
+                      $"tab={Shell.Current?.CurrentItem?.CurrentItem?.Route} last={_lastResult}");
+                break;
+
+            case "apps":
+                foreach (var app in UnityApplicationFinder.All)
+                    Reply($"{app.PackageName} | {app.AppName} | {app.Status} | {app.Source} | {app.APKPaths.Length} apk(s){(app.HasBackup ? " | backup" : "")}");
+                Reply($"{UnityApplicationFinder.All.Count} app(s)");
+                break;
+
+            case "tab":
+                string route = arg.ToLowerInvariant() switch
+                {
+                    "permissions" => nameof(PermissionSetupPage),
+                    "patcher" or "patch" => nameof(PatchAppPage),
+                    "devices" or "adb" => nameof(SelectADBDevicePage),
+                    _ => nameof(MainPage),
+                };
+                Shell.Current.GoToTabOnFirst(route);
+                Reply($"tab -> {route}");
+                break;
+
+            case "select":
+                Reply(Select(arg) ? $"selected {arg}" : $"unknown package {arg} (try 'apps')");
+                break;
+
+            case "patch":
+                string[] patchArgs = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                if (patchArgs.Length == 0 || !Select(patchArgs[0]))
+                {
+                    Reply($"unknown package {arg} (try 'apps')");
+                    break;
+                }
+                await PatchCoordinator.PatchAsync(PatchAppPageViewModel.CurrentAppData, patchArgs.Length > 1 ? patchArgs[1] : null);
+                Reply($"patch finished: {_lastResult}");
+                break;
+
+            case "restore":
+                if (!Select(arg))
+                {
+                    Reply($"unknown package {arg} (try 'apps')");
+                    break;
+                }
+                await PatchCoordinator.RestoreAsync(PatchAppPageViewModel.CurrentAppData);
+                Reply($"restore finished: {_lastResult}");
+                break;
+
+            case "patchfile":
+                if (!File.Exists(arg))
+                {
+                    Reply($"no such file {arg}");
+                    break;
+                }
+                var file = new UnityApplicationFinder.Data(Path.GetFileNameWithoutExtension(arg), "", UnityApplicationFinder.Status.Unpatched, UnityApplicationFinder.Source.File, [arg], null);
+                PatchAppPageViewModel.TrySelectApp(file);
+                await PatchCoordinator.PatchAsync(file, null);
+                Reply($"patchfile finished: {_lastResult}");
+                break;
+
+            case "refresh":
+                DebugHooks.RefreshApps?.Invoke();
+                Reply("refreshing apps");
+                break;
+
+#if !ANDROID
+            case "devices":
+                foreach (var device in ADBManager.GetDevices())
+                    Reply($"{device.Serial} | {device.Model} | {device.State}");
+                break;
+
+            case "device":
+                var match = ADBManager.GetDevices().FirstOrDefault(d => d.Serial == arg);
+                if (match.Serial == null)
+                {
+                    Reply($"no device {arg} (try 'devices')");
+                    break;
+                }
+                ADBManager.SetPrimaryDevice(match);
+                Shell.Current.GoToTabOnFirst(nameof(MainPage));
+                Reply($"device -> {arg}");
+                break;
+#endif
+
+            default:
+                Reply(Help);
+                break;
+        }
+    }
+
+    private static bool Select(string packageName)
+    {
+        var data = UnityApplicationFinder.FromPackageName(packageName);
+        if (data == null || !PatchAppPageViewModel.TrySelectApp(data))
+            return false;
+
+        Shell.Current.GoToTabOnFirst(nameof(PatchAppPage));
+        return true;
+    }
+
+    private static void Reply(string message)
+    {
+#if ANDROID
+        Android.Util.Log.Info("LemonDebug", message);
+#endif
+        AppLog.Info("[debug] " + message);
+    }
+}
+
+/// <summary>
+/// Hooks view models register so debug commands can reach them.
+/// </summary>
+public static class DebugHooks
+{
+    public static Action? RefreshApps { get; set; }
+}
+#endif

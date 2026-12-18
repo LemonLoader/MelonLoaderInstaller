@@ -18,6 +18,7 @@
                  IsRefreshing="{Binding IsLoading}"
                  RefreshColor="{StaticResource Light}">
         <CollectionView ItemsSource="{Binding Items}"
+                        AutomationId="AppList"
                         SelectionMode="None">
             <CollectionView.Header>
                 <Grid Padding="25"
@@ -49,12 +50,14 @@
                             ToolTipProperties.Text="Patch an APK file"
                             BorderWidth="0"
                             BorderColor="Transparent"
+                            AutomationId="SelectApkFileButton"
                             Command="{Binding SelectAPKButtonCommand}" />
                 </Grid>
             </CollectionView.Header>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="utils:UnityApplicationFinder+Data">
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Card}"
+                            AutomationId="{Binding PackageName, Mode=OneTime}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding BindingContext.ItemTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
                                                   CommandParameter="{Binding}" />

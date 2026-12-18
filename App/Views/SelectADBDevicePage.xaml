@@ -50,6 +50,7 @@
                                FontSize="Micro" />
 
                         <Border Style="{StaticResource PrimaryButton}"
+                                AutomationId="{Binding Serial}"
                                 Margin="0,10,0,0">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding BindingContext.DeviceTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
