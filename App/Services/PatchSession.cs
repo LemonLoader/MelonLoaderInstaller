@@ -368,7 +368,7 @@ public sealed class PatchSession
         string deviceDataPath = $"/sdcard/Android/data/{_data.PackageName}";
         try
         {
-            await ADBManager.PushDirectoryToDevice(dataBackupPath, "/sdcard/Android/data/", _logger);
+            await ADBManager.RestoreAppDataDirectory(dataBackupPath, _data.PackageName, _logger);
             await ADBManager.FixAppDataPermissions(deviceDataPath, _logger);
             _logger.Info("App data restored");
             _logger.Debug($"The backup is kept at [ {dataBackupPath} ]");
