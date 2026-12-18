@@ -21,6 +21,11 @@ The main controls also have AutomationIds (for example `PatchButton` or `GrantAl
 
 A standalone debug APK (no Visual Studio deployment needed) is built with `dotnet build App -f net10.0-android -p:EmbedAssembliesIntoApk=true`.
 
+## Game data during patching
+Patching reinstalls the game (the patched APK has a different signature), and Android deletes `Android/obb/<package>` and `Android/data/<package>` on uninstall.
+- **On Android (no PC):** OBBs are moved to `MelonLoader.Installer.App/obb_backup` before the uninstall and moved back afterwards. This works because apps allowed to install packages get read/write access to every app's `Android/obb` on Android 11+. If a patch fails with the game still installed, they're put back right away; otherwise they stay in the backup folder until the next successful patch or restore. `Android/data` gets no such exception, so save data there can't be preserved from the device.
+- **Over ADB (Windows):** `Android/data` is pulled to the PC and OBBs are moved aside on the device.
+
 ## Logs
 Every patch or restore writes a log with a header describing the device, installer version, target app and plugins:
 - Android: `MelonLoader.Installer.App/Logs` in shared storage (or use **Share log** on the patching screen)

@@ -95,7 +95,10 @@ public sealed class PatchSession
         Phase("Installing patched app");
         APKInstaller installer = new(_data, _logger);
         if (!await installer.ReinstallAsync(_apkOutputPath, cancellationToken))
+        {
+            await RecoverObbsAfterFailure();
             return PatchOutcome.Failed("The app was patched but couldn't be installed. Check the log for details; the original APKs are backed up and can be restored.");
+        }
 
         await RestoreAppData();
 
@@ -120,7 +123,10 @@ public sealed class PatchSession
         Phase("Installing original app");
         APKInstaller installer = new(_data, _logger);
         if (!await installer.ReinstallAsync(backupDir, cancellationToken))
+        {
+            await RecoverObbsAfterFailure();
             return PatchOutcome.Failed("Unable to restore the app. Check the log for details.");
+        }
 
         await RestoreAppData();
 
@@ -286,6 +292,12 @@ public sealed class PatchSession
 
     private async Task BackupAppData()
     {
+        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+        {
+            await BackupObbsOnDevice();
+            return;
+        }
+
         // backing up files on-device on most recent android versions is a massive pain, if not impossible
         if (_data.Source != UnityApplicationFinder.Source.ADB)
             return;
@@ -315,6 +327,16 @@ public sealed class PatchSession
 
     private async Task RestoreAppData()
     {
+        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+        {
+            if (new ObbBackup(_data.PackageName, _logger).HasBackup)
+            {
+                Phase("Restoring app assets");
+                await new ObbBackup(_data.PackageName, _logger).PutBackAsync();
+            }
+            return;
+        }
+
         if (_data.Source != UnityApplicationFinder.Source.ADB)
             return;
 
@@ -337,6 +359,65 @@ public sealed class PatchSession
         bool open = await PopupHelper.TwoAnswerQuestion("Lemon is unable to restore app data, do you want to open the folder containing the back up now? It will not be deleted after patching is complete.", "Unable to Restore", "Yes", "No");
         if (open)
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dataBackupPath}\"") { UseShellExecute = true });
+#endif
+    }
+
+    /// <summary>
+    /// On-device (Android) OBB backup; see <see cref="ObbBackup"/> for why this works without ADB.
+    /// </summary>
+    private async Task BackupObbsOnDevice()
+    {
+        Phase("Backing up app assets");
+
+        if (!ObbBackup.IsAccessible())
+        {
+            _logger.Warning("This device doesn't let the installer reach OBB files, so they can't be backed up. " +
+                "If the game downloads extra data, it will need to download it again.");
+            return;
+        }
+
+        if (!await new ObbBackup(_data.PackageName, _logger).MoveAsideAsync())
+        {
+            bool continueAnyway = await PopupHelper.TwoAnswerQuestion("The game's OBB files couldn't be backed up and would be deleted when the game is reinstalled. Continue anyway?", "Unable to Back Up OBBs", "Continue", "Stop");
+            if (!continueAnyway)
+                throw new PatchStepException("Stopped because the game's OBB files couldn't be backed up.");
+            _logger.Warning("Continuing without an OBB backup at the user's request");
+        }
+
+        _logger.Warning("Save data in Android/data can't be backed up on this device without a PC and will be lost.");
+    }
+
+    /// <summary>
+    /// After a failed (re)install: if the game is still installed (e.g. the uninstall was cancelled), give it its
+    /// OBBs back now. Otherwise they stay in the backup and the next successful patch or restore puts them back.
+    /// </summary>
+    private async Task RecoverObbsAfterFailure()
+    {
+#if ANDROID
+        if (_data.Source != UnityApplicationFinder.Source.PackageManager)
+            return;
+
+        ObbBackup obbs = new(_data.PackageName, _logger);
+        if (!obbs.HasBackup)
+            return;
+
+        bool installed;
+        try
+        {
+            Android.App.Application.Context.PackageManager!.GetPackageInfo(_data.PackageName, 0);
+            installed = true;
+        }
+        catch (Android.Content.PM.PackageManager.NameNotFoundException)
+        {
+            installed = false;
+        }
+
+        if (installed)
+            await obbs.PutBackAsync();
+        else
+            _logger.Warning($"The game's OBB files are kept at [ {obbs.BackupDirectory} ] and will be restored by the next successful patch or restore.");
+#else
+        await Task.CompletedTask;
 #endif
     }
 

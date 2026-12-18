@@ -23,6 +23,7 @@ public static class Diagnostics
 #if ANDROID
         details.Add(new("Android API level", ((int)Android.OS.Build.VERSION.SdkInt).ToString()));
         details.Add(new("Supported ABIs", string.Join(", ", Android.OS.Build.SupportedAbis ?? [])));
+        details.Add(new("OBB access", ObbBackup.IsAccessible() ? "yes" : "no"));
         foreach (PermissionStatusInfo permission in PermissionService.GetStatuses())
             details.Add(new($"Permission: {permission.Kind}", permission.Granted ? "granted" : "MISSING"));
 #else
