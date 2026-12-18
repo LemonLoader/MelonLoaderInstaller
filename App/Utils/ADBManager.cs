@@ -237,6 +237,46 @@ internal static class ADBManager
     }
 
     /// <summary>
+    /// Pushes a directory (recursively) into <paramref name="deviceParentPath"/>. Throws if it can't.
+    /// </summary>
+    public static async Task PushDirectoryToDevice(string sourceFolderPath, string deviceParentPath, IPatchLogger? logger = null)
+    {
+        logger?.Debug($"Pushing [ {sourceFolderPath} ] to [ {deviceParentPath} ]");
+
+        const int maxAttempts = 5;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await CallADBDirect($"push \"{sourceFolderPath}\" \"{deviceParentPath}\"");
+                return;
+            }
+            catch (AdbException ex) when (ex.Message.Contains("secure_mkdirs failed") && attempt < maxAttempts)
+            {
+                // Seen on some devices right after install; it resolves itself after a moment.
+                logger?.Debug($"mkdir error while pushing, retrying ({attempt}/{maxAttempts})");
+                await Task.Delay(1000);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes a restored Android/data directory usable by its app. Files pushed over ADB belong to the shell user;
+    /// the app gets at them through the shared ext_data_rw group, so the group needs read/write on files and
+    /// read/write/search on directories. (A numeric chmod 760 on directories removes the group's search bit and
+    /// locks the app out of any directory the shell created.)
+    /// </summary>
+    public static async Task FixAppDataPermissions(string devicePath, IPatchLogger? logger = null)
+    {
+        ConsoleOutputReceiver receiver = new();
+        await Client.ExecuteRemoteCommandAsync($"chmod -R ug+rwX \"{devicePath}\" 2>&1; echo exit=$?", RequireDevice(), receiver);
+        string output = receiver.ToString().Trim();
+        logger?.Debug($"Permission fix: {output}");
+        if (!output.EndsWith("exit=0", StringComparison.Ordinal))
+            throw new IOException($"Couldn't fix permissions on {devicePath}: {output}");
+    }
+
+    /// <summary>
     /// Runs adb.exe directly for operations the client library doesn't cover well (recursive pull/push).
     /// </summary>
     private static async Task CallADBDirect(string command)
