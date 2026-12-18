@@ -26,7 +26,9 @@ public partial class PatchAppPage : ContentPage
 
 #if ANDROID
         if (data.Source == UnityApplicationFinder.Source.PackageManager)
-            await PopupHelper.Alert("This app may have data which will get deleted during the patching process. This installer does not back up these files, which could result in a non-functional application. Please back up these files before continuing.", "Warning");
+            await PopupHelper.Alert(ObbBackup.IsAccessible()
+                ? "The game has to be reinstalled to patch it. Its OBB files (downloaded game data) will be kept, but save data stored in Android/data can't be backed up from the device and will be lost. Back it up with a PC first if it matters to you."
+                : "The game has to be reinstalled to patch it, which deletes its data, including any downloaded game data (OBBs) and saves. This installer can't back these up on this device. Back them up with a PC first if they matter to you.", "Warning");
 #endif
 
         await PackageWarningManager.Retrieve();

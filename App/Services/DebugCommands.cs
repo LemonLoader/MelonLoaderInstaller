@@ -24,6 +24,7 @@ public static class DebugCommands
           devices               (Windows) list ADB devices
           device <serial>       (Windows) select an ADB device
           refresh               rescan apps
+          probe <dir>           check whether the app can list/read/write a directory (storage access testing)
         """;
 
     private static string _lastResult = "none";
@@ -120,6 +121,10 @@ public static class DebugCommands
                 Reply($"patchfile finished: {_lastResult}");
                 break;
 
+            case "probe":
+                Reply(Probe(arg));
+                break;
+
             case "refresh":
                 DebugHooks.RefreshApps?.Invoke();
                 Reply("refreshing apps");
@@ -148,6 +153,43 @@ public static class DebugCommands
                 Reply(Help);
                 break;
         }
+    }
+
+    private static string Probe(string dir)
+    {
+        List<string> results = [];
+        try
+        {
+            string[] entries = Directory.GetFileSystemEntries(dir);
+            results.Add($"list OK ({entries.Length}: {string.Join(", ", entries.Take(5).Select(Path.GetFileName))})");
+
+            string? file = Directory.GetFiles(dir).FirstOrDefault();
+            if (file != null)
+            {
+                using FileStream stream = File.OpenRead(file);
+                byte[] buffer = new byte[16];
+                int read = stream.Read(buffer);
+                results.Add($"read OK ({Path.GetFileName(file)}: {read} bytes)");
+            }
+        }
+        catch (Exception ex)
+        {
+            results.Add($"list/read FAILED ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        try
+        {
+            string probeFile = Path.Combine(dir, ".lemon_probe");
+            File.WriteAllText(probeFile, "probe");
+            File.Delete(probeFile);
+            results.Add("write OK");
+        }
+        catch (Exception ex)
+        {
+            results.Add($"write FAILED ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        return $"probe {dir}: {string.Join("; ", results)}";
     }
 
     private static bool Select(string packageName)
