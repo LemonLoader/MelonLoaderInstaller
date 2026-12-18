@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,12 +25,40 @@ internal class DownloadUnityDeps : IPatchStep
         }
 
         string url = LemonDownloads.GetUnityDependencyUrl(patcher.Args.UnityVersion.Value);
-        string destination = Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a", "libunity.so");
+        bool compressed = url.EndsWith(".zip", StringComparison.Ordinal);
+
+        string destinationLibrary = Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a", "libunity.so");
+        string destinationZip = Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a", "android_libs.zip");
+
+        string destination = compressed ? destinationZip : destinationLibrary;
 
         try
         {
             patcher.Logger.Info($"Downloading libunity.so for Unity {patcher.Args.UnityVersion.Value}");
             await LemonDownloads.DownloadFileAsync(patcher.Http, url, destination, patcher.Logger, cancellationToken).ConfigureAwait(false);
+
+            if (compressed)
+            {
+                patcher.Logger.Info($"Extracting libunity.so from {destinationZip}");
+
+                using (FileStream zipStream = new(destinationZip, FileMode.Open))
+                {
+                    using ZipArchive archive = new(zipStream, ZipArchiveMode.Read);
+
+                    ZipArchiveEntry? entry = archive.GetEntry("libunity.so");
+                    if (entry == null)
+                    {
+                        patcher.Logger.Error($"Downloaded zip does not contain libunity.so. If this Unity version is not published there, " +
+                            "generate the dependencies yourself and use \"Patch with Local Unity Dependencies\".");
+                    }
+                    else
+                        entry.ExtractToFile(destinationLibrary, overwrite: true);
+                }
+
+                File.Delete(destinationZip);
+
+                return File.Exists(destinationLibrary);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
