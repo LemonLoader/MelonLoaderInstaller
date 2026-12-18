@@ -21,6 +21,11 @@ The main controls also have AutomationIds (for example `PatchButton` or `GrantAl
 
 A standalone debug APK (no Visual Studio deployment needed) is built with `dotnet build App -f net10.0-android -p:EmbedAssembliesIntoApk=true`.
 
+## Known limitations
+
+### Quest: "Unofficial App" prompt on patched apps
+On Meta Quest (Horizon OS), a patched app shows Meta's "Unofficial App" warning on every launch (dismiss with Close). This is expected and the installer cannot remove it: patching re-signs the APK with our own certificate, and Horizon OS flags any installed app whose signing certificate does not match the one on record for that app's store entitlement. Only an unmodified, store-signed binary is treated as "official", so re-signing always triggers the warning. It is a warning, not a block — the app still runs normally.
+
 ## Game data during patching
 Patching reinstalls the game (the patched APK has a different signature), and Android deletes `Android/obb/<package>` and `Android/data/<package>` on uninstall.
 - **On Android (no PC):** OBBs are moved to `MelonLoader.Installer.App/obb_backup` before the uninstall and moved back afterwards. This works because apps allowed to install packages get read/write access to every app's `Android/obb` on Android 11+. If a patch fails with the game still installed, they're put back right away; otherwise they stay in the backup folder until the next successful patch or restore. `Android/data` gets no such exception, so save data there can't be preserved from the device.
