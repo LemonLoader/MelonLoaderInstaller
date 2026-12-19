@@ -87,15 +87,23 @@ internal class RepackAPK : SyncPatchStep
 
     private static void WritePatchDate(ZipArchive archive)
     {
-        string entryPath = "assets/lemon_patch_date.txt";
-        ZipArchiveEntry? entry = archive.GetEntry(entryPath);
+        string lemonEntryPath = "assets/lemon_patch_date.txt";
+        string melonEntryPath = "assets/melon_patch_date.txt";
+        ZipArchiveEntry? entry = archive.GetEntry(lemonEntryPath);
+        entry?.Delete();
+
+        entry = archive.GetEntry(melonEntryPath);
         entry?.Delete();
 
         string rfc3339 = XmlConvert.ToString(DateTime.Now, XmlDateTimeSerializationMode.Utc);
         byte[] bytes = Encoding.UTF8.GetBytes(rfc3339);
 
-        entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+        entry = archive.CreateEntry(lemonEntryPath, CompressionLevel.Optimal);
         using Stream entryStream = entry.Open();
         entryStream.Write(bytes);
+
+        entry = archive.CreateEntry(melonEntryPath);
+        using Stream entryStream2 = entry.Open();
+        entryStream2.Write(bytes);
     }
 }
