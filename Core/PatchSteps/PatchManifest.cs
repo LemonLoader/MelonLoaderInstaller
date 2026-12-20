@@ -19,6 +19,8 @@ internal class PatchManifest : SyncPatchStep
     private const int DebuggableAttributeResourceId = 16842767;
     private const int LegacyStorageAttributeResourceId = 16844291;
     private const int ExtractNativeLibsAttributeResourceId = 16844010;
+    private const int PageSizeCompatAttributeResourceId = 16844459;
+    private const int PageSizeCompatEnabled = 32;
 
     private static readonly string[] StandardPermissions =
     [
@@ -99,6 +101,14 @@ internal class PatchManifest : SyncPatchStep
         {
             _logger!.Debug("Adding legacy external storage flag");
             appElement.Attributes.Add(new("requestLegacyExternalStorage", AndroidNamespaceUri, LegacyStorageAttributeResourceId, true));
+        }
+
+        // Unity's and the game's libraries are often 4 KB-aligned; opting into compat mode lets them load on 16 KB devices
+        // and stops Android 16+ showing its page size warning
+        if (!appElement.Attributes.Any(attribute => attribute.Name == "pageSizeCompat"))
+        {
+            _logger!.Debug("Adding page size compat flag");
+            appElement.Attributes.Add(new("pageSizeCompat", AndroidNamespaceUri, PageSizeCompatAttributeResourceId, PageSizeCompatEnabled));
         }
 
         // This has only been an issue for split APKs
