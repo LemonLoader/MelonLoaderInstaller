@@ -111,4 +111,11 @@
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android'">
 	  <Exec Command="XCOPY &quot;$(MSBuildProjectDirectory)\..\Resources\WindowsResources&quot; &quot;$(TargetDir)\Resources\&quot; /S /Y" />
 	</Target>
+
+	<Target Name="CopyWindowsResourcesOnPublish" AfterTargets="Publish" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+	  <ItemGroup>
+	    <WindowsResourceFiles Include="$(MSBuildProjectDirectory)\..\Resources\WindowsResources\**\*" />
+	  </ItemGroup>
+	  <Copy SourceFiles="@(WindowsResourceFiles)" DestinationFiles="@(WindowsResourceFiles->'$(PublishDir)Resources\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+	</Target>
 </Project>
