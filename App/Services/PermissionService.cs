@@ -40,6 +40,44 @@ public static class PermissionService
 
     public static bool HaveRequired() => Required.All(IsGranted);
 
+    private static bool _installAllowedAtStartup;
+
+    /// <summary>
+    /// Records the permission state the process started with. Call once at startup.
+    /// </summary>
+    public static void CaptureStartupState() => _installAllowedAtStartup = IsGranted(PermissionKind.InstallPackages);
+
+    /// <summary>
+    /// True when "install unknown apps" was granted after this process started. Android decides the storage view
+    /// (including the installer's access to Android/obb) when the process starts, and since Android 12 it no longer
+    /// restarts the app when this permission is granted, so OBB access only appears after a restart.
+    /// </summary>
+    public static bool NeedsRestartForObbAccess
+    {
+        get
+        {
+#if ANDROID
+            return OperatingSystem.IsAndroidVersionAtLeast(30) && !_installAllowedAtStartup && IsGranted(PermissionKind.InstallPackages);
+#else
+            return false;
+#endif
+        }
+    }
+
+    /// <summary>
+    /// Restarts the installer in a fresh process.
+    /// </summary>
+    public static void RestartApp()
+    {
+#if ANDROID
+        AppLog.Info("Restarting to apply permission changes");
+        Android.Content.Context context = Platform.CurrentActivity ?? Android.App.Application.Context;
+        var launch = context.PackageManager!.GetLaunchIntentForPackage(context.PackageName!)!;
+        context.StartActivity(Android.Content.Intent.MakeRestartActivityTask(launch.Component));
+        Java.Lang.Runtime.GetRuntime()!.Exit(0);
+#endif
+    }
+
     public static IEnumerable<PermissionStatusInfo> GetStatuses() => Required.Select(k => new PermissionStatusInfo(k, IsGranted(k)));
 
     public static bool IsGranted(PermissionKind kind)

@@ -44,6 +44,23 @@ public class PermissionSetupPageViewModel : BindableObject
 
         if (!wasAllGranted && AllGranted && Permissions.Count > 0)
             AppLog.Info("All required permissions granted");
+
+        if (PermissionService.NeedsRestartForObbAccess && !_restartOffered)
+        {
+            _restartOffered = true;
+            _ = OfferRestart();
+        }
+    }
+
+    private static bool _restartOffered;
+
+    private static async Task OfferRestart()
+    {
+        bool restart = await PopupHelper.TwoAnswerQuestion(
+            "LemonLoader needs to restart before it can back up games' OBB files (downloaded game data) while patching.",
+            "Restart Required", "Restart Now", "Later");
+        if (restart)
+            PermissionService.RestartApp();
     }
 
     private static async Task OnItemTapped(RequiredPermission item)

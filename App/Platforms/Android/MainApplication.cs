@@ -11,5 +11,11 @@ public class MainApplication : MauiApplication
 	{
 	}
 
+	public override void OnCreate()
+	{
+		MelonLoader.Installer.App.Services.PermissionService.CaptureStartupState();
+		base.OnCreate();
+	}
+
 	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
 }
