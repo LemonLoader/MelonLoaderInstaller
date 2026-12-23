@@ -52,6 +52,21 @@ public sealed class PatchSession
 
     public async Task<PatchOutcome> PatchAsync(string? localUnityDepsPath, CancellationToken cancellationToken = default)
     {
+        // Checked before any work, so restarting doesn't throw away a download or a half-finished patch
+        if (_data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
+        {
+            _logger.Warning("OBB files aren't reachable yet: the install permission was granted after the installer started");
+            bool restart = await PopupHelper.TwoAnswerQuestion(
+                "LemonLoader has to restart before it can back up this game's OBB files (downloaded game data). Without a backup they are deleted when the game is reinstalled. Restart now? Nothing has been changed yet; patch again after the restart.",
+                "Restart Required", "Restart", "Patch Without Backup");
+            if (restart)
+            {
+                PermissionService.RestartApp();
+                return PatchOutcome.Failed("Restarting the installer.");
+            }
+            _logger.Warning("Continuing without an OBB backup at the user's request");
+        }
+
         Phase("Preparing");
         _logger.Debug($"Working directory: [ {_tempPath} ]");
         PrepareDirectories();

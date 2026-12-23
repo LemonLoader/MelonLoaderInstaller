@@ -62,6 +62,7 @@ public static class DebugCommands
             case "state":
                 Reply($"busy={PatchCoordinator.IsBusy} permissionsOk={PermissionService.HaveRequired()} " +
                       $"permissions=[{string.Join(", ", PermissionService.GetStatuses().Select(p => $"{p.Kind}:{p.Granted}"))}] " +
+                      $"obb={ObbBackup.IsAccessible()} restartForObb={PermissionService.NeedsRestartForObbAccess} " +
                       $"selected={PatchAppPageViewModel.CurrentAppData.PackageName} apps={UnityApplicationFinder.All.Count} " +
                       $"tab={Shell.Current?.CurrentItem?.CurrentItem?.Route} last={_lastResult}");
                 break;
