@@ -1,0 +1,164 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_VERSION: "10.0.x"
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  PROJECT: App/MelonLoader.Installer.App.csproj
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      display: ${{ steps.v.outputs.display }}
+      code: ${{ steps.v.outputs.code }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          # Tags like v1.2.3 set the display version; otherwise keep the csproj's
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "display=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+          # Android versionCode has to keep increasing between installable builds
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-android-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-android-
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Install Android SDK dependencies
+        run: >
+          dotnet build ${{ env.PROJECT }} -t:InstallAndroidDependencies -f net10.0-android
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
+
+      - name: Set up signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LEMON_KEYSTORE_BASE64 }}
+        run: |
+          # Secrets are empty on fork PRs, which then build with a debug key
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > App/meloninstaller.keystore
+          fi
+
+      - name: Publish APK
+        env:
+          LEMON_KEYSTORE_PASS: ${{ secrets.LEMON_KEYSTORE_PASS }}
+          DISPLAY_VERSION: ${{ needs.version.outputs.display }}
+        run: |
+          args=(-f net10.0-android -c Release -o out/android
+                -p:AndroidSdkDirectory="$ANDROID_HOME"
+                -p:ApplicationVersion=${{ needs.version.outputs.code }})
+          [ -n "$DISPLAY_VERSION" ] && args+=(-p:ApplicationDisplayVersion="$DISPLAY_VERSION")
+          if [ -f App/meloninstaller.keystore ] && [ -n "$LEMON_KEYSTORE_PASS" ]; then
+            echo "Signing with the release keystore"
+          else
+            echo "::warning::No release keystore available, the APK is signed with a throwaway debug key"
+          fi
+          dotnet publish ${{ env.PROJECT }} "${args[@]}"
+          mkdir -p dist
+          cp out/android/*-Signed.apk dist/MelonLoaderInstaller.apk
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f App/meloninstaller.keystore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MelonLoaderInstaller-Android
+          path: dist/MelonLoaderInstaller.apk
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-windows-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-windows-
+
+      # Restore covers every target framework of the app, so the Android workload is needed here too
+      - name: Install MAUI workloads
+        run: dotnet workload install maui-windows maui-android
+
+      - name: Publish
+        shell: pwsh
+        env:
+          DISPLAY_VERSION: ${{ needs.version.outputs.display }}
+        run: |
+          $publishArgs = @(
+            '-f', 'net10.0-windows10.0.19041.0', '-c', 'Release', '-o', 'out/windows',
+            '-p:RuntimeIdentifierOverride=win-x64', '-p:SelfContained=true', '-p:WindowsAppSDKSelfContained=true',
+            "-p:ApplicationVersion=${{ needs.version.outputs.code }}"
+          )
+          if ($env:DISPLAY_VERSION) { $publishArgs += "-p:ApplicationDisplayVersion=$env:DISPLAY_VERSION" }
+          dotnet publish $env:PROJECT @publishArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path out/windows/Resources/platform-tools/adb.exe)) { throw "Windows resources were not copied into the publish output" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path out/windows/* -DestinationPath dist/MelonLoaderInstaller-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MelonLoaderInstaller-Windows
+          path: dist/MelonLoaderInstaller-Windows.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/MelonLoaderInstaller.apk
+            dist/MelonLoaderInstaller-Windows.zip
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

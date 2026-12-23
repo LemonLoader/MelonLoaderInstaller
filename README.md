@@ -10,6 +10,11 @@ Installs MelonLoader onto APKs
 - .NET 10 SDK with the `maui-android` (and on Windows `maui-windows`) workloads.
 - Android SDK platform 36. `dotnet build -t:InstallAndroidDependencies -f net10.0-android` installs it.
 - Release signing uses `App/meloninstaller.keystore` with its password in `LEMON_KEYSTORE_PASS`. Without them the build is left unsigned/debug-signed.
+- Distributable Windows build: `dotnet publish App -f net10.0-windows10.0.19041.0 -c Release -p:RuntimeIdentifierOverride=win-x64 -p:SelfContained=true -p:WindowsAppSDKSelfContained=true`. It includes the .NET and Windows App SDK runtimes, plus `Resources/` (adb etc.).
+
+### CI
+`.github/workflows/build.yml` builds the APK and a Windows zip on every push and PR (downloadable from the run's artifacts). Pushing a `v*` tag (for example `v1.2.0`) also creates a GitHub release with both files, using the tag as the display version; tags with a `-` (`v1.2.0-beta1`) are marked as prereleases.
+To sign the APK with the release key, add two repository secrets: `LEMON_KEYSTORE_BASE64` (the keystore file as base64, e.g. `base64 -w0 meloninstaller.keystore`) and `LEMON_KEYSTORE_PASS`. Without them (and on PRs from forks) the APK is signed with a throwaway debug key, so it can't be installed over a release build.
 
 ## Testing with debug builds
 Debug builds can be driven without tapping through the UI. Replies go to `Logs/installer.log` (and logcat tag `LemonDebug` on Android).
