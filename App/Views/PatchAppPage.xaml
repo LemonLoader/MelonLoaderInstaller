@@ -14,7 +14,7 @@
         </ResourceDictionary>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto, Auto, Auto, *">
+    <Grid RowDefinitions="Auto, Auto, Auto, *, Auto">
         <Label Grid.Row="0"
                Text="Patcher"
                FontSize="Title"
@@ -76,66 +76,109 @@
                 <TapGestureRecognizer Command="{Binding PatchTappedCommand}" />
             </Border.GestureRecognizers>
 
-            <Label Text="Patch"
+            <Label Text="{Binding PatchButtonText}"
                    TextColor="{StaticResource Primary}"
                    FontSize="Small"
                    HorizontalTextAlignment="Center" />
         </Border>
 
-        <Grid Grid.Row="3"
-              RowDefinitions="Auto, Auto, Auto"
-              VerticalOptions="EndAndExpand">
-            <Border  x:Name="CustomPatchButton"
-                     AutomationId="CustomPatchButton"
-                     Grid.Row="0"
-                     Stroke="{StaticResource Primary}"
-                     Background="{StaticResource Primary}"
-                     StrokeShape="RoundRectangle 15,15,15,15"
-                     Padding="10"
-                     Margin="20,0,20,10">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
-                </Border.GestureRecognizers>
+        <ScrollView Grid.Row="3">
+            <VerticalStackLayout>
+                <Label AutomationId="AdvancedOptionsToggle"
+                       Text="{Binding AdvancedHeader}"
+                       TextColor="{StaticResource ExtraLight}"
+                       FontSize="14"
+                       Padding="25,8,25,12">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ToggleAdvancedCommand}" />
+                    </Label.GestureRecognizers>
+                </Label>
 
-                <Label Text="Add or Remove Custom Patches"
-                       TextColor="{StaticResource Light}"
-                       FontSize="Small"
-                       HorizontalTextAlignment="Center" />
-            </Border>
-            <Border  x:Name="PatchLocalButton"
-                     AutomationId="PatchLocalButton"
-                     Grid.Row="1"
-                     Stroke="{StaticResource Primary}"
-                     Background="{StaticResource Primary}"
-                     StrokeShape="RoundRectangle 15,15,15,15"
-                     Padding="10"
-                     Margin="20,0,20,10">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding PatchLocalTappedCommand}" />
-                </Border.GestureRecognizers>
+                <VerticalStackLayout IsVisible="{Binding AdvancedExpanded}">
+                    <Border AutomationId="MelonVersionOption"
+                            Style="{StaticResource Card}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ChooseMelonDataCommand}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="*, Auto">
+                            <VerticalStackLayout>
+                                <Label Text="MelonLoader version"
+                                       TextColor="{StaticResource ExtraLight}"
+                                       FontSize="12" />
+                                <Label Text="{Binding MelonDataText}"
+                                       TextColor="{StaticResource Light}"
+                                       FontSize="14"
+                                       LineBreakMode="TailTruncation" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="1"
+                                   Text="▾"
+                                   TextColor="{StaticResource Light}"
+                                   VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
 
-                <Label Text="Patch with Local Unity Dependencies"
-                       TextColor="{StaticResource Light}"
-                       FontSize="Small"
-                       HorizontalTextAlignment="Center" />
-            </Border>
-            <Border  x:Name="RestoreAPKButton"
-                     AutomationId="RestoreButton"
-                     Grid.Row="2"
-                     Stroke="{StaticResource Primary}"
-                     Background="{StaticResource Primary}"
-                     StrokeShape="RoundRectangle 15,15,15,15"
-                     Padding="10"
-                     Margin="20,0,20,10">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding RestoreTappedCommand}" />
-                </Border.GestureRecognizers>
+                    <Border AutomationId="UnityDependenciesOption"
+                            Style="{StaticResource Card}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ChooseUnityDependenciesCommand}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="*, Auto">
+                            <VerticalStackLayout>
+                                <Label Text="Unity dependencies"
+                                       TextColor="{StaticResource ExtraLight}"
+                                       FontSize="12" />
+                                <Label Text="{Binding UnityDependenciesText}"
+                                       TextColor="{StaticResource Light}"
+                                       FontSize="14"
+                                       LineBreakMode="TailTruncation" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="1"
+                                   Text="▾"
+                                   TextColor="{StaticResource Light}"
+                                   VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
 
-                <Label Text="Restore Unpatched APK"
-                       TextColor="{StaticResource Light}"
-                       FontSize="Small"
-                       HorizontalTextAlignment="Center" />
-            </Border>
-        </Grid>
+                    <Border x:Name="CustomPatchButton"
+                            AutomationId="CustomPatchButton"
+                            Style="{StaticResource Card}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Add or Remove Custom Patches"
+                               TextColor="{StaticResource Light}"
+                               FontSize="Small"
+                               HorizontalTextAlignment="Center" />
+                    </Border>
+
+                    <Label AutomationId="ResetOptions"
+                           Text="Reset to defaults"
+                           IsVisible="{Binding HasCustomOptions}"
+                           TextColor="{StaticResource ExtraLight}"
+                           TextDecorations="Underline"
+                           FontSize="13"
+                           HorizontalOptions="Center"
+                           Padding="10,0,10,10">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ResetOptionsCommand}" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Border Grid.Row="4"
+                x:Name="RestoreAPKButton"
+                AutomationId="RestoreButton"
+                Style="{StaticResource Card}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding RestoreTappedCommand}" />
+            </Border.GestureRecognizers>
+
+            <Label Text="Restore Unpatched APK"
+                   TextColor="{StaticResource Light}"
+                   FontSize="Small"
+                   HorizontalTextAlignment="Center" />
+        </Border>
     </Grid>
 </ContentPage>

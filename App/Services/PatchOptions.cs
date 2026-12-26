@@ -1,0 +1,23 @@
+using MelonLoader.Installer.Core;
+
+namespace MelonLoader.Installer.App.Services;
+
+/// <summary>
+/// Where a patch gets MelonLoader and the Unity dependencies from. The defaults (latest release, downloaded
+/// dependencies) are what almost everyone wants; the rest is for testing builds and unpublished Unity versions.
+/// </summary>
+/// <param name="MelonBuild">A specific release or nightly; null means the latest release.</param>
+/// <param name="MelonDataFile">A local melon_data zip; takes precedence over <paramref name="MelonBuild"/>.</param>
+/// <param name="UnityDependenciesFile">A local zip or libunity.so; null downloads them for the game's Unity version.</param>
+public sealed record PatchOptions(MelonDataBuild? MelonBuild = null, string? MelonDataFile = null, string? UnityDependenciesFile = null)
+{
+    public static PatchOptions Default { get; } = new();
+
+    public bool IsDefault => MelonBuild == null && MelonDataFile == null && UnityDependenciesFile == null;
+
+    public string MelonDataDescription =>
+        MelonDataFile != null ? $"Local file: {Path.GetFileName(MelonDataFile)}" : MelonBuild?.DisplayName ?? "Latest release";
+
+    public string UnityDependenciesDescription =>
+        UnityDependenciesFile != null ? $"Local file: {Path.GetFileName(UnityDependenciesFile)}" : "Automatic";
+}

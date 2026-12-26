@@ -40,7 +40,9 @@ internal class RepackAPK : SyncPatchStep
 
         patcher.Logger.Info("Copying MelonLoader into the APK");
 
-        // assets/ data
+        // assets/ data. Files from an earlier patch are removed first, so repatching with another build doesn't mix the two.
+        RemoveFolder(archive, "assets/MelonLoader/", patcher.Logger);
+        RemoveFolder(archive, "assets/dotnet/", patcher.Logger);
         CopyTo(archive, Path.Combine(patcher.Info.LemonDataDirectory, "MelonLoader"), "assets/MelonLoader");
         CopyTo(archive, Path.Combine(patcher.Info.LemonDataDirectory, "dotnet"), "assets/dotnet");
         WritePatchDate(archive);
@@ -66,6 +68,17 @@ internal class RepackAPK : SyncPatchStep
         archive.Dispose();
 
         return true;
+    }
+
+    private static void RemoveFolder(ZipArchive archive, string prefix, IPatchLogger logger)
+    {
+        ZipArchiveEntry[] old = archive.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        if (old.Length == 0)
+            return;
+
+        logger.Info($"Removing {old.Length} files of a previous patch from {prefix}");
+        foreach (ZipArchiveEntry entry in old)
+            entry.Delete();
     }
 
     private static void CopyTo(ZipArchive archive, string source, string dest, string matcher = "*.*")

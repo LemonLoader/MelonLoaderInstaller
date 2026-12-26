@@ -50,7 +50,7 @@ public sealed class PatchSession
         PhaseChanged?.Invoke(phase);
     }
 
-    public async Task<PatchOutcome> PatchAsync(string? localUnityDepsPath, CancellationToken cancellationToken = default)
+    public async Task<PatchOutcome> PatchAsync(PatchOptions options, CancellationToken cancellationToken = default)
     {
         // Checked before any work, so restarting doesn't throw away a download or a half-finished patch
         if (_data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
@@ -71,14 +71,19 @@ public sealed class PatchSession
         _logger.Debug($"Working directory: [ {_tempPath} ]");
         PrepareDirectories();
 
-        if (localUnityDepsPath != null)
-        {
-            File.Copy(localUnityDepsPath, _unityDepsPath, true);
-            _logger.Info($"Using local Unity dependencies [ {Path.GetFileName(localUnityDepsPath)} ]");
-        }
+        _logger.Info($"MelonLoader: {options.MelonDataDescription}");
+        _logger.Info($"Unity dependencies: {options.UnityDependenciesDescription}");
 
-        Phase("Downloading MelonLoader");
-        await DownloadMelonData(cancellationToken);
+        if (options.UnityDependenciesFile != null)
+            CopyInput(options.UnityDependenciesFile, _unityDepsPath, "Unity dependencies");
+
+        if (options.MelonDataFile != null)
+            CopyInput(options.MelonDataFile, _melonDataPath, "MelonLoader data");
+        else
+        {
+            Phase("Downloading MelonLoader");
+            await DownloadMelonData(options.MelonBuild, cancellationToken);
+        }
 
         if (_data.Source == UnityApplicationFinder.Source.ADB)
         {
@@ -101,7 +106,10 @@ public sealed class PatchSession
         await BackupAppData();
 
         Phase("Patching");
-        if (!await RunPatcher(unityVersion, cancellationToken))
+        bool patched = await RunPatcher(unityVersion, cancellationToken);
+        TryDeleteFile(_melonDataPath);
+        TryDeleteFile(_unityDepsPath);
+        if (!patched)
             return PatchOutcome.Failed("Patching failed. Check the log for details.");
 
         if (_data.Source == UnityApplicationFinder.Source.File)
@@ -171,29 +179,20 @@ public sealed class PatchSession
         Directory.CreateDirectory(_apkOutputPath);
     }
 
-    private async Task DownloadMelonData(CancellationToken cancellationToken)
+    private void CopyInput(string source, string destination, string what)
     {
-#if DEBUG
-        string[] localOverrides =
-        [
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "melon_data", "melon_data.zip"),
-            "/sdcard/Download/melon_data.zip",
-        ];
+        if (!File.Exists(source))
+            throw new PatchStepException($"The selected {what} file no longer exists: {source}");
 
-        foreach (string local in localOverrides)
-        {
-            if (File.Exists(local))
-            {
-                _logger.Warning($"DEBUG build: using local MelonLoader data [ {local} ]");
-                File.Copy(local, _melonDataPath, true);
-                return;
-            }
-        }
-#endif
+        _logger.Info($"Using local {what} [ {source} ]");
+        File.Copy(source, destination, true);
+    }
 
+    private async Task DownloadMelonData(MelonDataBuild? build, CancellationToken cancellationToken)
+    {
         try
         {
-            await LemonDownloads.DownloadMelonDataAsync(LemonDownloads.SharedClient, _melonDataPath, _logger, cancellationToken);
+            await LemonDownloads.DownloadMelonDataAsync(LemonDownloads.SharedClient, _melonDataPath, _logger, build, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -457,6 +456,19 @@ public sealed class PatchSession
 #else
         await Task.CompletedTask;
 #endif
+    }
+
+    private void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not delete [ {path} ]: {ex.Message}");
+        }
     }
 
     private void TryDeleteDirectory(string path)

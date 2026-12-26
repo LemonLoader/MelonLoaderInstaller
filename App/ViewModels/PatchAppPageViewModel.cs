@@ -1,5 +1,5 @@
 using MelonLoader.Installer.Core;
-using System.IO.Compression;
+using MelonLoader.Installer.Core.Inputs;
 using System.Windows.Input;
 
 namespace MelonLoader.Installer.App.ViewModels;
@@ -26,17 +26,170 @@ public class PatchAppPageViewModel : BindableObject
         return true;
     }
 
+    /// <summary>
+    /// Advanced patch options. Kept for the whole session so several apps can be patched with the same build.
+    /// </summary>
+    public static PatchOptions Options { get; internal set; } = PatchOptions.Default;
+
+    private static readonly TimeSpan _catalogLifetime = TimeSpan.FromMinutes(10);
+    private static (DateTime Fetched, IReadOnlyList<MelonDataBuild> Builds)? _catalog;
+    private static bool _nightlyWarningShown;
+
+    private bool _advancedExpanded;
+
     public ICommand PatchTappedCommand { get; }
     public ICommand CustomPatchCommand { get; }
-    public ICommand PatchLocalTappedCommand { get; }
     public ICommand RestoreTappedCommand { get; }
+    public ICommand ToggleAdvancedCommand { get; }
+    public ICommand ChooseMelonDataCommand { get; }
+    public ICommand ChooseUnityDependenciesCommand { get; }
+    public ICommand ResetOptionsCommand { get; }
+
+    public bool AdvancedExpanded
+    {
+        get => _advancedExpanded;
+        set
+        {
+            if (_advancedExpanded == value)
+                return;
+            _advancedExpanded = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AdvancedHeader));
+        }
+    }
+
+    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(Options.IsDefault ? "" : " (customized)")}";
+    public string PatchButtonText => Options.IsDefault ? "Patch" : "Patch (custom options)";
+    public string MelonDataText => Options.MelonDataDescription;
+    public string UnityDependenciesText => Options.UnityDependenciesDescription;
+    public bool HasCustomOptions => !Options.IsDefault;
 
     public PatchAppPageViewModel()
     {
         PatchTappedCommand = new Command(async () => await DoPatch());
         CustomPatchCommand = new Command(async () => await SelectCustomPatch());
-        PatchLocalTappedCommand = new Command(async () => await SelectLocalDepsWithPatch());
         RestoreTappedCommand = new Command(async () => await RestoreUnpatchedAPK());
+        ToggleAdvancedCommand = new Command(() => AdvancedExpanded = !AdvancedExpanded);
+        ChooseMelonDataCommand = new Command(async () => await ChooseMelonData());
+        ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
+        ResetOptionsCommand = new Command(() => SetOptions(PatchOptions.Default));
+    }
+
+    private void SetOptions(PatchOptions options)
+    {
+        Options = options;
+        AppLog.Info($"Patch options: MelonLoader = {options.MelonDataDescription}; Unity dependencies = {options.UnityDependenciesDescription}");
+        OnPropertyChanged(nameof(AdvancedHeader));
+        OnPropertyChanged(nameof(PatchButtonText));
+        OnPropertyChanged(nameof(MelonDataText));
+        OnPropertyChanged(nameof(UnityDependenciesText));
+        OnPropertyChanged(nameof(HasCustomOptions));
+    }
+
+    /// <summary>
+    /// Releases and nightlies, cached for a few minutes. Empty if GitHub can't be reached.
+    /// </summary>
+    public static async Task<IReadOnlyList<MelonDataBuild>> GetMelonBuildsAsync()
+    {
+        if (_catalog is { } cached && DateTime.UtcNow - cached.Fetched < _catalogLifetime)
+            return cached.Builds;
+
+        try
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+            Task<IReadOnlyList<MelonDataBuild>> releases = MelonDataCatalog.GetReleasesAsync(LemonDownloads.SharedClient, timeout.Token);
+            Task<IReadOnlyList<MelonDataBuild>> nightlies = MelonDataCatalog.GetNightliesAsync(LemonDownloads.SharedClient, cancellationToken: timeout.Token);
+            List<MelonDataBuild> builds = [.. await releases, .. await nightlies];
+            _catalog = (DateTime.UtcNow, builds);
+            return builds;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Couldn't list MelonLoader builds", ex);
+            return [];
+        }
+    }
+
+    private async Task ChooseMelonData()
+    {
+        IReadOnlyList<MelonDataBuild> builds = await GetMelonBuildsAsync();
+
+        List<string> labels = ["Latest release (default)", .. builds.Select(b => b.DisplayName), "Local melon_data zip..."];
+        string title = builds.Count == 0 ? "MelonLoader version (couldn't reach GitHub)" : "MelonLoader version";
+
+        int choice = await PopupHelper.Choose(title, labels);
+        if (choice < 0)
+            return;
+
+        if (choice == 0)
+            SetOptions(Options with { MelonBuild = null, MelonDataFile = null });
+        else if (choice == labels.Count - 1)
+            await ChooseLocalMelonData();
+        else
+        {
+            MelonDataBuild build = builds[choice - 1];
+            if (build.Kind == MelonDataKind.Nightly && !_nightlyWarningShown)
+            {
+                if (!await PopupHelper.TwoAnswerQuestion("Nightly builds are automatic builds of MelonLoader's development branches. They are untested and may not work at all. Use one?", "Nightly Build", "Use It", "Cancel"))
+                    return;
+                _nightlyWarningShown = true;
+            }
+
+            SetOptions(Options with { MelonBuild = build, MelonDataFile = null });
+        }
+    }
+
+    private async Task ChooseLocalMelonData()
+    {
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "application/zip" } },
+            { DevicePlatform.WinUI, new[] { ".zip" } }
+        });
+        if (result == null)
+            return;
+
+        PackageInspection inspection = await Task.Run(() => MelonDataPackage.Inspect(result.FullPath, FileSystem.Current.CacheDirectory));
+        if (!inspection.IsValid)
+        {
+            await PopupHelper.Toast(inspection.Summary);
+            return;
+        }
+
+        AppLog.Info($"Selected local MelonLoader data [ {result.FullPath} ]: {inspection.Summary}");
+        SetOptions(Options with { MelonBuild = null, MelonDataFile = result.FullPath });
+    }
+
+    private async Task ChooseUnityDependencies()
+    {
+        int choice = await PopupHelper.Choose("Unity dependencies", ["Automatic (default)", "Local zip or libunity.so..."]);
+        if (choice == 0)
+            SetOptions(Options with { UnityDependenciesFile = null });
+        else if (choice == 1)
+            await ChooseLocalUnityDependencies();
+    }
+
+    private async Task ChooseLocalUnityDependencies()
+    {
+        // .so files have no useful MIME type, so allow anything on Android and check the content instead
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "*/*" } },
+            { DevicePlatform.WinUI, new[] { ".zip", ".so" } }
+        });
+        if (result == null)
+            return;
+
+        PackageInspection inspection = await Task.Run(() => UnityDependencyPackage.Inspect(result.FullPath, FileSystem.Current.CacheDirectory));
+        if (!inspection.IsValid)
+        {
+            await PopupHelper.Toast(inspection.Summary);
+            return;
+        }
+
+        AppLog.Info($"Selected local Unity dependencies [ {result.FullPath} ]: {inspection.Summary}");
+        await PopupHelper.Toast($"Using {inspection.Summary}.", CommunityToolkit.Maui.Core.ToastDuration.Short);
+        SetOptions(Options with { UnityDependenciesFile = result.FullPath });
     }
 
     private static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
@@ -93,51 +246,7 @@ public class PatchAppPageViewModel : BindableObject
         await PopupHelper.Toast((added ? "Added " : "Removed ") + "selected plugin.");
     }
 
-    private static async Task SelectLocalDepsWithPatch()
-    {
-        FileResult? result = await PickFile(new()
-        {
-            { DevicePlatform.Android, new[] { "application/zip" } },
-            { DevicePlatform.WinUI, new[] { ".zip" } }
-        });
-
-        if (result == null)
-            return;
-
-        string? problem = await Task.Run(() => CheckUnityDependencies(result.FullPath));
-        if (problem != null)
-        {
-            await PopupHelper.Toast(problem);
-            return;
-        }
-
-        await DoPatch(result.FullPath);
-    }
-
-    /// <returns>Why the zip can't be used, or null if it looks fine.</returns>
-    private static string? CheckUnityDependencies(string path)
-    {
-        try
-        {
-            using FileStream stream = File.OpenRead(path);
-            using ZipArchive archive = new(stream, ZipArchiveMode.Read);
-
-            if (!archive.Entries.Any(a => a.FullName.Contains("arm64-v8a")))
-                return "Selected zip does not contain ARM64 libraries and cannot be used.";
-
-            if ((archive.GetEntry("Libs/arm64-v8a/libunity.so") ?? archive.GetEntry("arm64-v8a/libunity.so")) == null)
-                return "Selected zip does not contain libunity.so and cannot be used.";
-
-            return null;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error($"Unity dependencies zip {path} is invalid", ex);
-            return "Selected zip is invalid.";
-        }
-    }
-
-    private static async Task DoPatch(string? localDepsPath = null)
+    private static async Task DoPatch()
     {
         if (_currentAppData == null)
         {
@@ -145,7 +254,7 @@ public class PatchAppPageViewModel : BindableObject
             return;
         }
 
-        await PatchCoordinator.PatchAsync(_currentAppData, localDepsPath);
+        await PatchCoordinator.PatchAsync(_currentAppData, Options);
     }
 
     private static async Task RestoreUnpatchedAPK()
