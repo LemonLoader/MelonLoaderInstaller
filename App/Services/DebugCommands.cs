@@ -18,7 +18,9 @@ public static class DebugCommands
           apps                  list discovered Unity apps
           tab <apps|permissions|patcher|devices>
           select <package>      select an app and open the Patcher tab
-          patch <package> [unityDepsZip]
+          patch <package> [melon=<latest|nightly|tag|path>] [deps=<path>]
+                                without options, uses the Patcher page's advanced options
+          options [melon=...] [deps=...]|reset   set the Patcher page's advanced options
           restore <package>
           patchfile <apkPath>   patch a local APK file
           devices               (Windows) list ADB devices
@@ -26,6 +28,50 @@ public static class DebugCommands
           refresh               rescan apps
           probe <dir>           check whether the app can list/read/write a directory (storage access testing)
         """;
+
+    private static async Task<PatchOptions?> ParsePatchOptions(string text)
+    {
+        PatchOptions options = PatchAppPageViewModel.Options;
+        foreach (string token in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token == "reset")
+                continue;
+
+            string[] kv = token.Split('=', 2);
+            string key = kv.Length == 2 ? kv[0].ToLowerInvariant() : "deps"; // a bare path is Unity deps, as before
+            string value = kv[^1];
+
+            if (key == "deps")
+                options = options with { UnityDependenciesFile = value };
+            else if (key == "melon")
+            {
+                if (value == "latest")
+                    options = options with { MelonBuild = null, MelonDataFile = null };
+                else if (File.Exists(value))
+                    options = options with { MelonBuild = null, MelonDataFile = value };
+                else
+                {
+                    var builds = await PatchAppPageViewModel.GetMelonBuildsAsync();
+                    MelonLoader.Installer.Core.MelonDataBuild? build = value == "nightly"
+                        ? builds.FirstOrDefault(b => b.Kind == MelonLoader.Installer.Core.MelonDataKind.Nightly)
+                        : builds.FirstOrDefault(b => b.Name == value);
+                    if (build == null)
+                    {
+                        Reply($"unknown MelonLoader build '{value}'. Known: {string.Join(", ", builds.Select(b => b.DisplayName))}");
+                        return null;
+                    }
+                    options = options with { MelonBuild = build, MelonDataFile = null };
+                }
+            }
+            else
+            {
+                Reply($"unknown patch option '{key}'");
+                return null;
+            }
+        }
+
+        return options;
+    }
 
     private static string _lastResult = "none";
 
@@ -96,8 +142,21 @@ public static class DebugCommands
                     Reply($"unknown package {arg} (try 'apps')");
                     break;
                 }
-                await PatchCoordinator.PatchAsync(PatchAppPageViewModel.CurrentAppData, patchArgs.Length > 1 ? patchArgs[1] : null);
+                PatchOptions? options = await ParsePatchOptions(patchArgs.Length > 1 ? patchArgs[1] : "");
+                if (options == null)
+                    break;
+                Reply($"patching with MelonLoader = {options.MelonDataDescription}; Unity dependencies = {options.UnityDependenciesDescription}");
+                await PatchCoordinator.PatchAsync(PatchAppPageViewModel.CurrentAppData, options);
                 Reply($"patch finished: {_lastResult}");
+                break;
+
+            case "options":
+                PatchOptions? newOptions = await ParsePatchOptions(arg);
+                if (newOptions != null)
+                {
+                    PatchAppPageViewModel.Options = arg.Trim() == "reset" ? PatchOptions.Default : newOptions;
+                    Reply($"options: MelonLoader = {PatchAppPageViewModel.Options.MelonDataDescription}; Unity dependencies = {PatchAppPageViewModel.Options.UnityDependenciesDescription}");
+                }
                 break;
 
             case "restore":
@@ -118,7 +177,7 @@ public static class DebugCommands
                 }
                 var file = new UnityApplicationFinder.Data(Path.GetFileNameWithoutExtension(arg), "", UnityApplicationFinder.Status.Unpatched, UnityApplicationFinder.Source.File, [arg], null);
                 PatchAppPageViewModel.TrySelectApp(file);
-                await PatchCoordinator.PatchAsync(file, null);
+                await PatchCoordinator.PatchAsync(file, PatchAppPageViewModel.Options);
                 Reply($"patchfile finished: {_lastResult}");
                 break;
 

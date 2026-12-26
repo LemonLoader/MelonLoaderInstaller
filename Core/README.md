@@ -18,17 +18,33 @@ var args = new PatchArguments(
     outputApkDirectory: "/work/out",
     tempDirectory: "/work/tmp",
     melonDataPath: "/work/tmp/melondata.zip",
-    unityDependenciesPath: "/work/tmp/unity.bin", // optional local deps; downloaded if missing
+    unityDependenciesPath: "/work/in/unity.zip", // optional local deps; downloaded if missing
     unityVersion: null,                 // detected from the APK if null
     packageName: "com.example.game",
     isSplit: false);
 
+// latest release; or pass a build from MelonDataCatalog.GetReleasesAsync / GetNightliesAsync
 await LemonDownloads.DownloadMelonDataAsync(http, args.MelonDataPath, logger);
 
 var patcher = new Patcher(args, logger, http);
 patcher.StepStarted += p => Console.WriteLine($"{p.StepIndex + 1}/{p.StepCount} {p.StepName}");
 bool ok = await patcher.RunAsync(cancellationToken);
 ```
+
+Input files (the APKs, melon data and Unity dependencies) are never deleted; only files the patcher creates are cleaned up.
+
+## Input files
+
+`Inputs/` reads the two kinds of input zips without caring how they were packed:
+- `MelonDataPackage`: finds the folder holding `MelonLoader/` and `native/` (plus `dotnet/`), at any depth.
+- `UnityDependencyPackage`: finds the arm64 `libunity.so` (and the engine libraries next to it): at the root
+  (unity.bepinex.dev), in `arm64-v8a/` or `Libs/arm64-v8a/` (UDGB), or in a Unity install's
+  `Variations/<backend>/<config>/Libs/arm64-v8a/`, preferring Release and il2cpp. A bare `libunity.so` works too.
+
+Both also look inside a single nested zip, which is how GitHub artifact downloads wrap their content. `Inspect` checks
+a file without extracting it, so a front end can reject a bad file when it's picked rather than mid-patch.
+
+`MelonDataCatalog` lists releases with a melon_data asset and recent melon_data workflow artifacts (nightlies).
 
 `IPatchLogger` receives levelled messages (`Debug`/`Info`/`Warning`/`Error`). Loggers that only implement
 `Log(string)` (older plugins) still work; levels are then prefixed to the text.

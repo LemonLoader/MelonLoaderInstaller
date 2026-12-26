@@ -35,6 +35,21 @@ public static class PopupHelper
         });
     }
 
+    /// <summary>
+    /// Lets the user pick one of <paramref name="options"/>. Returns its index, or -1 if cancelled.
+    /// </summary>
+    public static Task<int> Choose(string title, IReadOnlyList<string> options, string cancel = "Cancel")
+    {
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            if (CurrentPage is not Page page)
+                return -1;
+
+            string? choice = await page.DisplayActionSheetAsync(title, cancel, null, options.ToArray());
+            return choice == null || choice == cancel ? -1 : options.ToList().IndexOf(choice);
+        });
+    }
+
     public static Task<bool> TwoAnswerQuestion(string message, string title, string yes, string no)
     {
         return MainThread.InvokeOnMainThreadAsync(async () =>

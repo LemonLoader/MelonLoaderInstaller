@@ -12,8 +12,9 @@ internal class CleanUp : SyncPatchStep
 
         try
         {
-            DeleteFile(patcher.Args.MelonDataPath);
-            DeleteFile(patcher.Args.UnityDependenciesPath);
+            // Input files (melon data, local Unity dependencies) belong to the caller and are left alone
+            foreach (string file in patcher.Info.CreatedFiles)
+                DeleteFile(file);
 
             DeleteDir(patcher.Info.LemonDataDirectory);
             DeleteDir(patcher.Info.UnityNativeDirectory);

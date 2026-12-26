@@ -21,7 +21,7 @@ Debug builds can be driven without tapping through the UI. Replies go to `Logs/i
 - Android: `tools/lemon-debug.sh <serial> <command>`, for example `tools/lemon-debug.sh localhost:5557 patch com.some.game`
 - Windows: `MelonLoader.Installer.App.exe --lemon "device <serial>" --lemon "wait 15" --lemon "patch com.some.game"`
 
-Commands: `state`, `apps`, `tab <apps|permissions|patcher|devices>`, `select <pkg>`, `patch <pkg> [depsZip]`, `restore <pkg>`, `patchfile <apk>`, `refresh`, and on Windows `devices` and `device <serial>`.
+Commands: `state`, `apps`, `tab <apps|permissions|patcher|devices>`, `select <pkg>`, `patch <pkg> [melon=<latest|nightly|tag|path>] [deps=<path>]`, `options [melon=...] [deps=...]|reset` (sets the Patcher page's advanced options, also used by `patchfile`), `restore <pkg>`, `patchfile <apk>`, `refresh`, and on Windows `devices` and `device <serial>`.
 The main controls also have AutomationIds (for example `PatchButton` or `GrantAllFilesAccess`), which appear as resource-ids in `uiautomator dump`.
 
 A standalone debug APK (no Visual Studio deployment needed) is built with `dotnet build App -f net10.0-android -p:EmbedAssembliesIntoApk=true`.
@@ -30,6 +30,13 @@ A standalone debug APK (no Visual Studio deployment needed) is built with `dotne
 
 ### Quest: "Unofficial App" prompt on patched apps
 On Meta Quest (Horizon OS), a patched app shows Meta's "Unofficial App" warning on every launch (dismiss with Close). This is expected and the installer cannot remove it: patching re-signs the APK with our own certificate, and Horizon OS flags any installed app whose signing certificate does not match the one on record for that app's store entitlement. Only an unmodified, store-signed binary is treated as "official", so re-signing always triggers the warning. It is a warning, not a block — the app still runs normally.
+
+## Advanced patch options
+The Patcher page's **Advanced options** (collapsed by default) choose where a patch gets its files from:
+- **MelonLoader version:** the latest release (default), a specific release, a nightly, or a local `melon_data` zip. Nightlies are the `melon_data` artifacts of the MelonLoader repo's GitHub Actions builds, downloaded through [nightly.link](https://nightly.link) because GitHub requires a login to download artifacts. Builds from pull requests made in forks are not listed.
+- **Unity dependencies:** downloaded for the game's Unity version (default), or a local file, for Unity versions that aren't published.
+
+Local files can have their content anywhere inside the zip, including in a nested zip (see `Core/Inputs`). The options stay set until the app is closed or **Reset to defaults** is tapped.
 
 ## Game data during patching
 Patching reinstalls the game (the patched APK has a different signature), and Android deletes `Android/obb/<package>` and `Android/data/<package>` on uninstall.

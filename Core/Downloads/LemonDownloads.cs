@@ -68,13 +68,24 @@ public static class LemonDownloads
     }
 
     /// <summary>
-    /// Downloads the latest MelonLoader data package to <paramref name="destinationPath"/>.
+    /// Downloads a MelonLoader data package to <paramref name="destinationPath"/>: <paramref name="build"/>
+    /// (from <see cref="MelonDataCatalog"/>), or the latest release when it is null.
     /// </summary>
-    public static async Task DownloadMelonDataAsync(HttpClient client, string destinationPath, IPatchLogger logger, CancellationToken cancellationToken = default)
+    public static async Task DownloadMelonDataAsync(HttpClient client, string destinationPath, IPatchLogger logger, MelonDataBuild? build = null, CancellationToken cancellationToken = default)
     {
-        logger.Info("Looking up the latest MelonLoader release");
-        (string url, string release) = await GetLatestMelonDataAsync(client, cancellationToken).ConfigureAwait(false);
-        logger.Info($"MelonLoader release: {release}");
+        string url;
+        if (build == null)
+        {
+            logger.Info("Looking up the latest MelonLoader release");
+            (url, string release) = await GetLatestMelonDataAsync(client, cancellationToken).ConfigureAwait(false);
+            logger.Info($"MelonLoader release: {release}");
+        }
+        else
+        {
+            url = build.DownloadUrl;
+            logger.Info($"MelonLoader build: {build.DisplayName}");
+        }
+
         await DownloadFileAsync(client, url, destinationPath, logger, cancellationToken).ConfigureAwait(false);
     }
 

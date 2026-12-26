@@ -1,4 +1,4 @@
-using System.IO.Compression;
+using MelonLoader.Installer.Core.Inputs;
 using System.IO;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
@@ -9,28 +9,15 @@ internal class ExtractUnityLibs : SyncPatchStep
 
     protected override bool Run(Patcher patcher)
     {
-        // we probably got it from the MelonLoader.UnityDependencies repo
-        if (!File.Exists(patcher.Args.UnityDependenciesPath))
-            return true;
-
-        patcher.Logger.Debug($"Extracting local Unity dependencies [ {patcher.Args.UnityDependenciesPath} ]");
-
-        using FileStream zipStream = new(patcher.Args.UnityDependenciesPath, FileMode.Open);
-        using ZipArchive archive = new(zipStream, ZipArchiveMode.Read);
-        archive.ExtractToDirectory(patcher.Info.UnityNativeDirectory);
-
-        // handle unstripped dependencies from udgb
-        string libsSubDir = Path.Combine(patcher.Info.UnityNativeDirectory, "Libs");
-        if (Directory.Exists(libsSubDir))
-            patcher.Info.UnityNativeDirectory = libsSubDir;
-
-        // We are going to be replacing libmain, we don't need any that are included by Unity
-        foreach (string file in Directory.GetFiles(patcher.Info.UnityNativeDirectory, "*.so", SearchOption.AllDirectories))
+        string? source = patcher.Info.UnityDependenciesFile;
+        if (source == null || !File.Exists(source))
         {
-            if (Path.GetFileName(file) == "libmain.so")
-                File.Delete(file);
+            patcher.Logger.Error("No Unity dependencies to extract.");
+            return false;
         }
 
+        patcher.Logger.Debug($"Extracting Unity dependencies [ {source} ]");
+        UnityDependencyPackage.Extract(source, Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a"), patcher.Logger, patcher.Args.TempDirectory);
         return true;
     }
 }

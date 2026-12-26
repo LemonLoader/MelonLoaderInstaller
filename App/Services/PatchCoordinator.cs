@@ -17,8 +17,8 @@ public static class PatchCoordinator
     /// </summary>
     public static event Action<PatchOutcome>? SessionCompleted;
 
-    public static Task PatchAsync(UnityApplicationFinder.Data data, string? localUnityDepsPath) =>
-        RunAsync("Patching", "patch", data, (session, token) => session.PatchAsync(localUnityDepsPath, token));
+    public static Task PatchAsync(UnityApplicationFinder.Data data, PatchOptions options) =>
+        RunAsync("Patching", "patch", data, (session, token) => session.PatchAsync(options, token));
 
     public static Task RestoreAsync(UnityApplicationFinder.Data data) =>
         RunAsync("Restoring", "restore", data, (session, token) => session.RestoreAsync(token));
