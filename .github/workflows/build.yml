@@ -125,9 +125,9 @@ jobs:
         env:
           DISPLAY_VERSION: ${{ needs.version.outputs.display }}
         run: |
+          # Single-file, self-contained settings come from the csproj
           $publishArgs = @(
             '-f', 'net10.0-windows10.0.19041.0', '-c', 'Release', '-o', 'out/windows',
-            '-p:RuntimeIdentifierOverride=win-x64', '-p:SelfContained=true', '-p:WindowsAppSDKSelfContained=true',
             "-p:ApplicationVersion=${{ needs.version.outputs.code }}"
           )
           if ($env:DISPLAY_VERSION) { $publishArgs += "-p:ApplicationDisplayVersion=$env:DISPLAY_VERSION" }
