@@ -24,7 +24,9 @@ internal static class ADBManager
 
     private static bool _copyingToolInstalled;
 
-    private static string _baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    // The exe's folder: single-file builds run from an extraction folder (AppContext.BaseDirectory) without Resources/
+    private static string _baseDir = (Path.GetDirectoryName(Environment.ProcessPath) is string exeDir && Directory.Exists(Path.Combine(exeDir, "Resources"))
+        ? exeDir : AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     private static string? _adbExePath;
 
     public static bool HasPrimaryDevice => _deviceData != null;

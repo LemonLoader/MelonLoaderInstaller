@@ -6,6 +6,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>MelonLoader.Installer.Core</RootNamespace>
     <IsTrimmable>true</IsTrimmable>
+    <!-- Debug info inside the dll, so publishing doesn't add a separate .pdb -->
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
 
   <!--

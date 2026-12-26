@@ -50,6 +50,16 @@
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
+	<!-- Publishing for Windows gives one self-contained exe plus Resources/ (adb etc.), with no runtime to install -->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' And '$(_IsPublishing)' == 'true'">
+		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<SelfContained>true</SelfContained>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<PublishSingleFile>true</PublishSingleFile>
+		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+		<DebugType>embedded</DebugType>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<!-- App Icon -->
 		<MauiIcon Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg_android.svg" Color="#21262a" />
@@ -113,9 +123,15 @@
 	</Target>
 
 	<Target Name="CopyWindowsResourcesOnPublish" AfterTargets="Publish" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+	  <PropertyGroup>
+	    <WindowsResourcesDir>$(MSBuildProjectDirectory)\..\Resources\WindowsResources\</WindowsResourcesDir>
+	  </PropertyGroup>
 	  <ItemGroup>
-	    <WindowsResourceFiles Include="$(MSBuildProjectDirectory)\..\Resources\WindowsResources\**\*" />
+	    <WindowsResourceFiles Include="$(WindowsResourcesDir)**\*" Exclude="$(WindowsResourcesDir)platform-tools\**" />
+	    <!-- Only what the installer runs: platform-tools also has fastboot, sqlite3 etc. -->
+	    <AdbFiles Include="$(WindowsResourcesDir)platform-tools\adb.exe;$(WindowsResourcesDir)platform-tools\AdbWinApi.dll;$(WindowsResourcesDir)platform-tools\AdbWinUsbApi.dll;$(WindowsResourcesDir)platform-tools\NOTICE.txt" />
 	  </ItemGroup>
 	  <Copy SourceFiles="@(WindowsResourceFiles)" DestinationFiles="@(WindowsResourceFiles->'$(PublishDir)Resources\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+	  <Copy SourceFiles="@(AdbFiles)" DestinationFolder="$(PublishDir)Resources\platform-tools" SkipUnchangedFiles="true" />
 	</Target>
 </Project>
