@@ -135,7 +135,7 @@ public class Core {
         if (apkPath == null)
             return false;
         try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apkPath)) {
-            return zip.getEntry("assets/lemon_patch_date.txt") != null;
+            return zip.getEntry("assets/lemon_patch_date.txt") != null || zip.getEntry("assets/melon_patch_date.txt") != null;
         }
         catch (Throwable ex) {
             return false;
