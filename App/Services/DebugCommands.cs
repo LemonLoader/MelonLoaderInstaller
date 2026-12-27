@@ -213,6 +213,11 @@ public static class DebugCommands
                 Reply("refreshing apps");
                 break;
 
+            case "answer":
+                DebugHooks.AutoAnswer = arg.ToLowerInvariant() switch { "yes" => true, "no" => false, _ => null };
+                Reply($"questions are now answered: {DebugHooks.AutoAnswer?.ToString() ?? "by hand"}");
+                break;
+
             case "request":
                 PermissionKind kind = Enum.Parse<PermissionKind>(arg, true);
                 await PermissionService.RequestAsync(kind);
@@ -307,5 +312,6 @@ public static class DebugHooks
 {
     public static Action? RefreshApps { get; set; }
     public static Action? ExpandOptions { get; set; }
+    public static bool? AutoAnswer { get; set; }
 }
 #endif

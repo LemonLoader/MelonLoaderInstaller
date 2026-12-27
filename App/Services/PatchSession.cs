@@ -422,6 +422,18 @@ public sealed class PatchSession
             return;
 
         Phase("Backing up app data");
+
+        IReadOnlyList<int> otherUsers = (await ADBManager.GetUsersWithPackage(_data.PackageName)).Where(u => u != 0).ToList();
+        if (otherUsers.Count > 0)
+        {
+            _logger.Warning($"The app is also installed for other accounts (users {string.Join(", ", otherUsers)}); their save data can't be backed up over ADB");
+            bool continueAnyway = await PopupHelper.TwoAnswerQuestion(
+                $"This game is installed on {otherUsers.Count} account(s) besides the device's main one. It has to be reinstalled for each of them, and only the main account's save data can be backed up over ADB. Save data on the other accounts will be lost. Continue?",
+                "Other Accounts", "Continue", "Stop");
+            if (!continueAnyway)
+                throw new PatchStepException("Stopped because the game is installed on other accounts.");
+        }
+
         _logger.Info("This can take a while for large games");
 
         try
