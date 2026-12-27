@@ -69,7 +69,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
     /// </summary>
     private async Task<PackageInstallResult> UninstallForAllUsers(CancellationToken cancellationToken)
     {
-        _logger.Warning("This also removes the app (and its data) from other accounts on this device");
+        _logger.Info("If other accounts on this device have the app, it is removed (with its data) for them too");
 
         Intent intent = new(Intent.ActionUninstallPackage, Android.Net.Uri.Parse("package:" + _data.PackageName));
         intent.PutExtra("android.intent.extra.UNINSTALL_ALL_USERS", true); // Intent.EXTRA_UNINSTALL_ALL_USERS (hidden)
