@@ -126,10 +126,26 @@ namespace MelonLoader.Installer.App.Utils
             Status status = Status.Unpatched;
             if (!info.NativeLibraryDir?.Contains("arm64") ?? true)
                 status = Status.Unsupported;
-            if (libs.Any(f => f.Contains("libBootstrap.so")) && libs.Any(f => f.Contains("libdobby.so")))
+            if ((libs.Any(f => f.Contains("libBootstrap.so")) && libs.Any(f => f.Contains("libdobby.so"))) || HasPatchMarker(info.PublicSourceDir))
                 status = Status.Patched;
 
             return status;
+        }
+
+        // Every patch adds this; 0.7.5+ no longer ships libBootstrap/libdobby
+        private static bool HasPatchMarker(string? apkPath)
+        {
+            if (string.IsNullOrEmpty(apkPath))
+                return false;
+            try
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(apkPath);
+                return zip.GetEntry("assets/lemon_patch_date.txt") != null;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 #endif
         public class Data
