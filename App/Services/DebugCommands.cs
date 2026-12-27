@@ -213,6 +213,12 @@ public static class DebugCommands
                 Reply("refreshing apps");
                 break;
 
+            case "request":
+                PermissionKind kind = Enum.Parse<PermissionKind>(arg, true);
+                await PermissionService.RequestAsync(kind);
+                Reply($"requested {kind}");
+                break;
+
 #if !ANDROID
             case "devices":
                 foreach (var device in ADBManager.GetDevices())

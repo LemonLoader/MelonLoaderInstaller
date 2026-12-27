@@ -156,21 +156,16 @@ public static class PermissionService
     /// </summary>
     private static void OpenSettings(string action, string fallbackAction)
     {
-        Android.Content.Context context = Platform.CurrentActivity ?? Android.App.Application.Context;
-        string packageName = context.PackageName!;
+        string packageName = Android.App.Application.Context.PackageName!;
 
         try
         {
-            var intent = new Android.Content.Intent(action, Android.Net.Uri.Parse("package:" + packageName));
-            intent.AddFlags(Android.Content.ActivityFlags.NewTask);
-            context.StartActivity(intent);
+            ActivityLauncher.Start(new Android.Content.Intent(action, Android.Net.Uri.Parse("package:" + packageName)));
         }
         catch (Android.Content.ActivityNotFoundException)
         {
             AppLog.Warning($"{action} is not available on this device, falling back to {fallbackAction}");
-            var intent = new Android.Content.Intent(fallbackAction);
-            intent.AddFlags(Android.Content.ActivityFlags.NewTask);
-            context.StartActivity(intent);
+            ActivityLauncher.Start(new Android.Content.Intent(fallbackAction));
         }
     }
 #endif

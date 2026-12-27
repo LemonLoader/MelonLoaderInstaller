@@ -71,8 +71,7 @@ public class PackageInstallerResultReceiver : BroadcastReceiver
 
             try
             {
-                confirmation.AddFlags(ActivityFlags.NewTask);
-                context.StartActivity(confirmation);
+                ActivityLauncher.Start(confirmation);
             }
             catch (Exception ex)
             {
