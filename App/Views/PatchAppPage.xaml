@@ -139,6 +139,62 @@
                         </Grid>
                     </Border>
 
+                    <Border AutomationId="GamePermissionsOption"
+                            Style="{StaticResource Card}">
+                        <VerticalStackLayout>
+                            <Grid ColumnDefinitions="*, Auto">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding TogglePermissionsCommand}" />
+                                </Grid.GestureRecognizers>
+                                <VerticalStackLayout>
+                                    <Label Text="Game permissions"
+                                           TextColor="{StaticResource ExtraLight}"
+                                           FontSize="12" />
+                                    <Label Text="{Binding PermissionsText}"
+                                           TextColor="{StaticResource Light}"
+                                           FontSize="14"
+                                           LineBreakMode="WordWrap" />
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1"
+                                       Text="{Binding PermissionsChevron}"
+                                       TextColor="{StaticResource Light}"
+                                       VerticalOptions="Center" />
+                            </Grid>
+
+                            <VerticalStackLayout IsVisible="{Binding PermissionsExpanded}"
+                                                 Margin="0,8,0,0"
+                                                 BindableLayout.ItemsSource="{Binding PermissionChoices}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:PatchAppPageViewModel+PermissionChoice">
+                                        <Grid ColumnDefinitions="Auto, *" Padding="0,4">
+                                            <CheckBox IsChecked="{Binding IsSelected}"
+                                                      Color="{StaticResource Light}"
+                                                      VerticalOptions="Start" />
+                                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                                <VerticalStackLayout.GestureRecognizers>
+                                                    <TapGestureRecognizer Tapped="OnPermissionLabelTapped" />
+                                                </VerticalStackLayout.GestureRecognizers>
+                                                <Label Text="{Binding Name}"
+                                                       TextColor="{StaticResource Light}"
+                                                       FontSize="14" />
+                                                <Label Text="{Binding Description}"
+                                                       TextColor="{StaticResource ExtraLight}"
+                                                       FontSize="12"
+                                                       LineBreakMode="WordWrap" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+
+                            <Label IsVisible="{Binding PermissionsExpanded}"
+                                   Text="Storage and internet access are always added, MelonLoader needs them."
+                                   TextColor="{StaticResource ExtraLight}"
+                                   FontSize="12"
+                                   Margin="0,6,0,0" />
+                        </VerticalStackLayout>
+                    </Border>
+
                     <Border x:Name="CustomPatchButton"
                             AutomationId="CustomPatchButton"
                             Style="{StaticResource Card}">

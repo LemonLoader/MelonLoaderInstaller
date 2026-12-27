@@ -12,6 +12,13 @@ public partial class PatchAppPage : ContentPage
         BindingContext = new PatchAppPageViewModel();
     }
 
+    // Tapping a permission's text toggles it too, not just the small checkbox
+    private void OnPermissionLabelTapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as BindableObject)?.BindingContext is PatchAppPageViewModel.PermissionChoice choice)
+            choice.IsSelected = !choice.IsSelected;
+    }
+
     protected override async void OnNavigatedTo(NavigatedToEventArgs args)
     {
         base.OnNavigatedTo(args);

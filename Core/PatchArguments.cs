@@ -1,4 +1,6 @@
-﻿namespace MelonLoader.Installer.Core;
+﻿using System.Collections.Generic;
+
+namespace MelonLoader.Installer.Core;
 
 /// <summary>
 /// Public-facing class for user set information
@@ -20,6 +22,11 @@ public class PatchArguments
     public string PackageName { get; internal set; } = "";
 
     public bool IsSplit { get; internal set; }
+
+    /// <summary>
+    /// Ids of <see cref="GamePermissions.Optional"/> entries to add to the game. Storage and internet are always added.
+    /// </summary>
+    public IReadOnlySet<string> Permissions { get; init; } = GamePermissions.DefaultIds;
 
     public PatchArguments(string targetApkPath, string libraryApkPath, string[] extraSplitApkPaths, string outputApkDirectory, string tempDirectory, string melonDataPath, string unityDependenciesPath, AssetRipper.Primitives.UnityVersion? unityVersion, string packageName, bool isSplit)
     {

@@ -73,6 +73,7 @@ public sealed class PatchSession
 
         _logger.Info($"MelonLoader: {options.MelonDataDescription}");
         _logger.Info($"Unity dependencies: {options.UnityDependenciesDescription}");
+        _logger.Info($"Game permissions: {options.PermissionsDescription}");
 
         if (options.UnityDependenciesFile != null)
             CopyInput(options.UnityDependenciesFile, _unityDepsPath, "Unity dependencies");
@@ -106,7 +107,7 @@ public sealed class PatchSession
         await BackupAppData();
 
         Phase("Patching");
-        bool patched = await RunPatcher(unityVersion, cancellationToken);
+        bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, cancellationToken);
         TryDeleteFile(_melonDataPath);
         TryDeleteFile(_unityDepsPath);
         if (!patched)
@@ -247,7 +248,7 @@ public sealed class PatchSession
         }
     }
 
-    private async Task<bool> RunPatcher(UnityVersion unityVersion, CancellationToken cancellationToken)
+    private async Task<bool> RunPatcher(UnityVersion unityVersion, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
     {
         string targetApkPath;
         string libraryApkPath;
@@ -271,7 +272,10 @@ public sealed class PatchSession
         }
 
         PatchArguments arguments = new(targetApkPath, libraryApkPath, extraSplits, _apkOutputPath, _tempPath, _melonDataPath, _unityDepsPath,
-            unityVersion, _data.PackageName, _data.APKPaths.Length > 1);
+            unityVersion, _data.PackageName, _data.APKPaths.Length > 1)
+        {
+            Permissions = permissions,
+        };
 
         Patcher patcher = new(arguments, _logger);
         patcher.StepStarted += progress => PhaseChanged?.Invoke($"Patching ({progress.StepIndex + 1}/{progress.StepCount}): {progress.StepName}");
