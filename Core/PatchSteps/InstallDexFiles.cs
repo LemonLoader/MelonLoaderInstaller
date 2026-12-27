@@ -23,7 +23,8 @@ internal class InstallDexFiles : SyncPatchStep
             return true;
         }
 
-        string name = ApkDex.Add(patcher.Info.OutputBaseApkPath, File.ReadAllBytes(dexPath));
+        // Replaces the copy from an earlier patch, which may be from another .NET version
+        string name = ApkDex.Add(patcher.Info.OutputBaseApkPath, File.ReadAllBytes(dexPath), "Lnet/dot/android/crypto/PalPbkdf2;");
         patcher.Logger.Info($"Installed the .NET dex file as {name}");
 
         return true;

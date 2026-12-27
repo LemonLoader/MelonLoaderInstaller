@@ -93,8 +93,8 @@ internal class PatchManifest : SyncPatchStep
         if (AndroidManifest.SetAttributeIfMissing(app, "requestLegacyExternalStorage", true))
             _logger!.Debug("Adding legacy external storage flag");
 
-        // Unity's and the game's libraries are often 4 KB-aligned; opting into compat mode lets them load on 16 KB devices
-        // and stops Android 16+ showing its page size warning
+        // Unity's and the game's libraries are often 4 KB-aligned; opting into compat mode lets them load on 16 KB devices.
+        // It doesn't hide Android's warning dialog for unaligned libraries; only the user can ("don't show again")
         if (AndroidManifest.SetAttributeIfMissing(app, "pageSizeCompat", PageSizeCompatEnabled))
             _logger!.Debug("Adding page size compat flag");
 

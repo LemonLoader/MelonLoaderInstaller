@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Embedded\*.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AssetRipper.Primitives" Version="3.1.2" />
     <PackageReference Include="AssetsTools.NET" Version="3.0.0-preview3" />
     <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" />

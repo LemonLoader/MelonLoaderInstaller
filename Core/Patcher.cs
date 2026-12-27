@@ -49,15 +49,17 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
     /// Adds a dex file to the patched base APK as the next classesN.dex. Call it from <see cref="Plugin.Run"/>.
     /// </summary>
     /// <returns>The entry name it was added as; see <see cref="ApkDex.Add(string, byte[])"/>.</returns>
-    public string AddDex(byte[] dex)
+    /// <param name="replacingClass">If set, a dex in the APK that defines this class (e.g. <c>Lcom/example/MyMod;</c>) is
+    /// replaced instead, such as an older version from an earlier patch.</param>
+    public string AddDex(byte[] dex, string? replacingClass = null)
     {
-        string name = ApkDex.Add(Info.OutputBaseApkPath, dex);
+        string name = ApkDex.Add(Info.OutputBaseApkPath, dex, replacingClass);
         Logger.Info($"Added dex as {name}");
         return name;
     }
 
     /// <inheritdoc cref="AddDex(byte[])"/>
-    public string AddDex(string dexPath) => AddDex(File.ReadAllBytes(dexPath));
+    public string AddDex(string dexPath, string? replacingClass = null) => AddDex(File.ReadAllBytes(dexPath), replacingClass);
 
     public async Task<bool> RunAsync(CancellationToken cancellationToken = default)
     {
@@ -71,6 +73,8 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
             new ExtractUnityLibs(),
             new PatchManifest(),
             new InstallDexFiles(),
+            new AddLoadingScreen(),
+            new AddVrSplash(),
             new InstallPlugins(),
             new RepackAPK(),
             new GenerateCertificate(),
