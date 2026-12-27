@@ -71,7 +71,10 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
     {
         _logger.Info("If other accounts on this device have the app, it is removed (with its data) for them too");
 
+        // Deprecated in favour of PackageInstaller.uninstall, which can't remove other accounts' copies
+#pragma warning disable CA1422
         Intent intent = new(Intent.ActionUninstallPackage, Android.Net.Uri.Parse("package:" + _data.PackageName));
+#pragma warning restore CA1422
         intent.PutExtra("android.intent.extra.UNINSTALL_ALL_USERS", true); // Intent.EXTRA_UNINSTALL_ALL_USERS (hidden)
         intent.PutExtra(Intent.ExtraReturnResult, true);
 
