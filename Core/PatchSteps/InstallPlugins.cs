@@ -16,8 +16,7 @@ internal class InstallPlugins : SyncPatchStep
 
         foreach (Plugin plugin in patcher.Plugins)
         {
-            // ends up being empty on windows when patching without a device
-            if (!string.IsNullOrEmpty(patcher.Args.PackageName) && !plugin.CompatiblePackages.Contains(patcher.Args.PackageName))
+            if (!plugin.AppliesTo(patcher))
             {
                 patcher.Logger.Warning($"Skipping plugin {plugin.Name}: it does not support {patcher.Args.PackageName}");
                 continue;
