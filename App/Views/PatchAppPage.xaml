@@ -45,18 +45,16 @@
                        HeightRequest="60"
                        WidthRequest="60" />
 
-                <Label Grid.Column="1"
-                       LineBreakMode="TailTruncation">
-                    <Label.FormattedText>
-                        <FormattedString>
-                            <Span Text="{Binding AppName}"
-                                  TextColor="{StaticResource Light}"
-                                  FontAttributes="Bold" />
-                            <Span Text="{Binding StatusString}"
-                                  TextColor="{StaticResource ExtraLight}" />
-                        </FormattedString>
-                    </Label.FormattedText>
-                </Label>
+                <!-- Two labels, not spans: truncated spans crash MauiTextView on Android (#16) -->
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                    <Label Text="{Binding AppName}"
+                           TextColor="{StaticResource Light}"
+                           FontAttributes="Bold"
+                           LineBreakMode="TailTruncation" />
+                    <Label Grid.Column="1"
+                           Text="{Binding StatusString}"
+                           TextColor="{StaticResource ExtraLight}" />
+                </Grid>
 
                 <Label Grid.Row="1"
                        Grid.Column="1"
