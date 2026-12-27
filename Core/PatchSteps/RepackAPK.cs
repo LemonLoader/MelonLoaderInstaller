@@ -100,6 +100,7 @@ internal class RepackAPK : SyncPatchStep
 
     private static void WritePatchDate(ZipArchive archive)
     {
+        // writing both to handle new and old versions of lemon
         string lemonEntryPath = "assets/lemon_patch_date.txt";
         string melonEntryPath = "assets/melon_patch_date.txt";
         ZipArchiveEntry? entry = archive.GetEntry(lemonEntryPath);

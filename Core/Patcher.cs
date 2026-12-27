@@ -56,6 +56,7 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
             new ExtractDependencies(),
             new ExtractUnityLibs(),
             new PatchManifest(),
+            new InstallDexFiles(),
             new InstallPlugins(),
             new RepackAPK(),
             new GenerateCertificate(),
