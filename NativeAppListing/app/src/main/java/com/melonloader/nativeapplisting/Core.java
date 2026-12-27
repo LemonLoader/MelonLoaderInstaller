@@ -18,7 +18,6 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -52,73 +51,93 @@ public class Core {
             Context ctx = app.getApplicationContext();
             PackageManager pkg = ctx.getPackageManager();
 
-            List<UnityApplicationData> applicationDatas = new ArrayList<>();
-
-            for (ApplicationInfo info : pkg.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                File nativeLibDir = Paths.get(info.nativeLibraryDir).toFile();
-                if (!nativeLibDir.exists())
-                    continue;
-
-                File[] files = nativeLibDir.listFiles();
-
-                boolean isUnity = Arrays.stream(files).anyMatch(f -> f.getName().contains("libunity.so") || f.getName().contains("libil2cpp.so"));
-                boolean hasPlayer = false;
-
-                Intent intent = pkg.getLaunchIntentForPackage(info.packageName);
-                if (intent != null) {
-                    try {
-                        hasPlayer = intent.getComponent().getClassName().contains("UnityPlayer");
-                    }
-                    catch (Exception ex) {}
+            List<ApplicationInfo> infos = pkg.getInstalledApplications(PackageManager.GET_META_DATA);
+            for (ApplicationInfo info : infos) {
+                try {
+                    UnityApplicationData unity = describe(pkg, info);
+                    if (unity != null)
+                        print(unity);
                 }
-
-                if (!isUnity && !hasPlayer)
-                    continue;
-
-                Status status = Status.Unpatched;
-
-                if (!info.nativeLibraryDir.contains("arm64"))
-                    status = Status.Unsupported;
-
-                boolean hasBootstrap = Arrays.stream(files).anyMatch(f -> f.getName().contains("libBootstrap.so"));
-                boolean hasDobby = Arrays.stream(files).anyMatch(f -> f.getName().contains("libdobby.so"));
-                if (hasBootstrap && hasDobby)
-                    status = Status.Patched;
-
-                String label = (String) pkg.getApplicationLabel(info);
-
-                List<String> apkPaths = new ArrayList<>();
-                if (info.splitPublicSourceDirs != null)
-                    apkPaths = new ArrayList<>(Arrays.asList(info.splitPublicSourceDirs));
-
-                apkPaths.add(info.publicSourceDir);
-
-                Drawable icon = info.loadIcon(pkg);
-
-                applicationDatas.add(new UnityApplicationData(label, info.packageName, apkPaths.toArray(new String[0]), status, drawableToBase64(icon)));
-            }
-
-            for (UnityApplicationData unity : applicationDatas) {
-                System.out.println("-----------------------------------");
-                System.out.println(unity.AppName);
-                System.out.println(unity.PackageName);
-                System.out.println(unity.Status.toString());
-                System.out.println(unity.EncodedIcon);
-                for (String path : unity.ApkPaths)
-                {
-                    System.out.println(path);
+                catch (Throwable ex) {
+                    System.err.println("Skipping " + info.packageName + ": " + ex);
                 }
             }
         }
-        catch (Exception ex) {
+        catch (Throwable ex) {
             ex.printStackTrace();
         }
 
+        System.out.flush();
         System.exit(0);
     }
 
+    private static UnityApplicationData describe(PackageManager pkg, ApplicationInfo info) {
+        String[] libs = new String[0];
+        if (info.nativeLibraryDir != null) {
+            String[] listed = new File(info.nativeLibraryDir).list();
+            if (listed != null)
+                libs = listed;
+        }
+
+        boolean isUnity = Arrays.stream(libs).anyMatch(f -> f.contains("libunity.so") || f.contains("libil2cpp.so"));
+        boolean hasPlayer = false;
+
+        Intent intent = pkg.getLaunchIntentForPackage(info.packageName);
+        if (intent != null && intent.getComponent() != null)
+            hasPlayer = intent.getComponent().getClassName().contains("UnityPlayer");
+
+        if (!isUnity && !hasPlayer)
+            return null;
+
+        Status status = Status.Unpatched;
+        if (info.nativeLibraryDir == null || !info.nativeLibraryDir.contains("arm64"))
+            status = Status.Unsupported;
+
+        boolean hasBootstrap = Arrays.stream(libs).anyMatch(f -> f.contains("libBootstrap.so"));
+        boolean hasDobby = Arrays.stream(libs).anyMatch(f -> f.contains("libdobby.so"));
+        if (hasBootstrap && hasDobby)
+            status = Status.Patched;
+
+        String label = info.packageName;
+        try {
+            CharSequence loaded = pkg.getApplicationLabel(info);
+            if (loaded != null && loaded.length() > 0)
+                label = loaded.toString();
+        }
+        catch (Throwable ignored) {}
+        label = label.replace('\r', ' ').replace('\n', ' ');
+
+        List<String> apkPaths = new ArrayList<>();
+        if (info.splitPublicSourceDirs != null)
+            apkPaths.addAll(Arrays.asList(info.splitPublicSourceDirs));
+        apkPaths.add(info.publicSourceDir);
+
+        String icon = "";
+        try {
+            icon = drawableToBase64(info.loadIcon(pkg));
+        }
+        catch (Throwable ex) {
+            System.err.println("No icon for " + info.packageName + ": " + ex);
+        }
+
+        return new UnityApplicationData(label, info.packageName, apkPaths.toArray(new String[0]), status, icon);
+    }
+
+    private static void print(UnityApplicationData unity) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("-----------------------------------\n");
+        sb.append(unity.AppName).append('\n');
+        sb.append(unity.PackageName).append('\n');
+        sb.append(unity.Status.toString()).append('\n');
+        sb.append(unity.EncodedIcon).append('\n');
+        for (String path : unity.ApkPaths)
+            sb.append(path).append('\n');
+        System.out.print(sb);
+        System.out.flush();
+    }
+
     public static String drawableToBase64(Drawable drawable) {
-        if (drawable instanceof BitmapDrawable) {
+        if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
             Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
             return bitmapToBase64(scaleBitmap(bitmap, 64, 64));
         }
@@ -128,7 +147,9 @@ public class Core {
     }
 
     private static Bitmap convertToBitmap(Drawable drawable) {
-        Bitmap bitmap = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
+        int width = drawable.getIntrinsicWidth() > 0 ? drawable.getIntrinsicWidth() : 128;
+        int height = drawable.getIntrinsicHeight() > 0 ? drawable.getIntrinsicHeight() : 128;
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
         drawable.draw(canvas);

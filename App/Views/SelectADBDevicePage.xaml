@@ -4,7 +4,7 @@
              x:Class="MelonLoader.Installer.App.Views.SelectADBDevicePage"
              xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
              xmlns:adb="clr-namespace:AdvancedSharpAdbClient.Models;assembly=AdvancedSharpAdbClient"
-             xmlns:mi="http://www.aathifmahir.com/dotnet/2022/maui/icons"
+             xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
              x:DataType="viewmodels:SelectADBDevicePageViewModel"
              x:Name="Page">
 
@@ -21,7 +21,7 @@
                        TextColor="{StaticResource Light}" />
 
                 <Button Grid.Column="1"
-                        Text="{mi:SegoeFluent Refresh, IconSize=Medium, IconColor={StaticResource Light}}"
+                        Text="{utils:Icon Refresh, Size=20, Color={StaticResource Light}}"
                         ToolTipProperties.Text="Refresh"
                         BorderWidth="0"
                         BorderColor="Transparent"
