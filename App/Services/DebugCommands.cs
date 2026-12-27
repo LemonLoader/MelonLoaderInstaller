@@ -1,5 +1,6 @@
 #if DEBUG
 using MelonLoader.Installer.App.ViewModels;
+using MelonLoader.Installer.Core;
 using MelonLoader.Installer.App.Views;
 
 namespace MelonLoader.Installer.App.Services;
@@ -203,6 +204,17 @@ public static class DebugCommands
                 Reply(Probe(arg));
                 break;
 
+            case "plugin":
+                Plugin[]? plugins = File.Exists(arg) ? Plugin.LoadPlugin(arg, AppLog.Logger) : null;
+                DebugHooks.RefreshPlugins?.Invoke();
+                Reply(plugins == null ? $"couldn't load plugins from {arg}" : $"loaded {string.Join(", ", plugins.Select(p => p.Name))}");
+                break;
+
+            case "unplugin":
+                Reply(Plugin.RemovePlugin(arg) ? $"removed {arg}" : $"no plugin named {arg}");
+                DebugHooks.RefreshPlugins?.Invoke();
+                break;
+
             case "expand":
                 DebugHooks.ExpandOptions?.Invoke();
                 Reply("expanded the patcher's options");
@@ -312,6 +324,7 @@ public static class DebugHooks
 {
     public static Action? RefreshApps { get; set; }
     public static Action? ExpandOptions { get; set; }
+    public static Action? RefreshPlugins { get; set; }
     public static bool? AutoAnswer { get; set; }
 }
 #endif
