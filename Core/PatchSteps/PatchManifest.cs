@@ -98,12 +98,9 @@ internal class PatchManifest : SyncPatchStep
         if (AndroidManifest.SetAttributeIfMissing(app, "pageSizeCompat", PageSizeCompatEnabled))
             _logger!.Debug("Adding page size compat flag");
 
-        // This has only been an issue for split APKs
-        if (_patcher!.Args.IsSplit)
-        {
-            _logger!.Debug("Patching extract native libraries flag");
-            AndroidManifest.SetAttribute(app, "extractNativeLibs", true);
-        }
+        // With false, every .so must be stored and page-aligned; ours are compressed and the aligner only does 4 bytes
+        _logger!.Debug("Patching extract native libraries flag");
+        AndroidManifest.SetAttribute(app, "extractNativeLibs", true);
     }
 
     // Merged APKs can still declare required splits, which makes Android refuse to install them
