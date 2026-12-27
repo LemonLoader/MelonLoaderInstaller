@@ -49,7 +49,7 @@ public sealed class PatchSession
         _apkOutputPath = Path.Combine(_tempPath, "output");
         _melonDataPath = Path.Combine(_tempPath, "melondata.zip");
         _unityDepsPath = Path.Combine(_tempPath, "unity.bin");
-        _dataBackupPath = Path.Combine(_tempPath, "data_backup"); // the package name isnt here due to how adb handles pulling
+        _dataBackupPath = Path.Combine(_tempPath, "data_backup.tar");
     }
 
     private void Phase(string phase)
@@ -246,6 +246,13 @@ public sealed class PatchSession
         }
     }
 
+    private string PreviousDataBackupPath => Path.Combine(_tempPath, "data_backup.previous.tar");
+
+    /// <summary>
+    /// Folder backups from installers before the tar backup. Never deleted: they may be the only copy of someone's saves.
+    /// </summary>
+    private bool IsLegacyDataBackup(string path) => Path.GetFileName(path) is "data_backup" or "data_backup.previous";
+
     private string LocalApkPath(string deviceApkPath) => Path.Combine(_apkOutputPath, Path.GetFileName(deviceApkPath));
 
     private void PrepareDirectories()
@@ -255,7 +262,7 @@ public sealed class PatchSession
             // Keep a previous data backup (it may be the only copy of the user's saves); clear everything else.
             foreach (string entry in Directory.EnumerateFileSystemEntries(_tempPath))
             {
-                if (entry == _dataBackupPath || entry == _dataBackupPath + ".previous")
+                if (entry == _dataBackupPath || entry == PreviousDataBackupPath || IsLegacyDataBackup(entry))
                     continue;
 
                 if (Directory.Exists(entry))
@@ -419,16 +426,32 @@ public sealed class PatchSession
 
         try
         {
-            // Pull into a clean folder so files deleted since an earlier backup don't come back; keep the earlier one as .previous.
-            if (Directory.Exists(_dataBackupPath))
+            // Written next to the old backup first, which is only replaced (and kept as .previous) once this one is complete
+            string partial = _dataBackupPath + ".partial";
+            TryDeleteFile(partial);
+
+            // Unity recreates il2cpp (or il2cpp_tmp, when il2cpp can't be accessed after a restore) itself, and cache is
+            // disposable (Android clears it whenever it likes)
+            string[] excludes = [$"{_data.PackageName}/files/il2cpp", $"{_data.PackageName}/files/il2cpp_tmp", $"{_data.PackageName}/cache"];
+            IReadOnlyList<string>? unreadable = await ADBManager.BackupAppDataToTar(_data.PackageName, partial, excludes, _logger);
+            if (unreadable != null)
             {
-                string previous = _dataBackupPath + ".previous";
-                if (Directory.Exists(previous))
-                    Directory.Delete(previous, true);
-                Directory.Move(_dataBackupPath, previous);
+                if (File.Exists(_dataBackupPath))
+                    File.Move(_dataBackupPath, PreviousDataBackupPath, true);
+                File.Move(partial, _dataBackupPath);
             }
 
-            await ADBManager.PullDirectoryToPath($"/sdcard/Android/data/{_data.PackageName}", _dataBackupPath, true, _logger);
+            if (unreadable is { Count: > 0 })
+            {
+                _logger.Warning($"{unreadable.Count} file(s) are private to the game and couldn't be backed up:\n{string.Join("\n", unreadable)}");
+                string shown = string.Join("\n", unreadable.Take(5)) + (unreadable.Count > 5 ? $"\n...and {unreadable.Count - 5} more (see the log)" : "");
+                bool continueAnyway = await PopupHelper.TwoAnswerQuestion(
+                    $"These files are private to the game, so they couldn't be backed up and will be lost when it's reinstalled:\n\n{shown}\n\nEverything else is backed up. Continue?",
+                    "Some Files Not Backed Up", "Continue", "Stop");
+                if (!continueAnyway)
+                    throw new PatchStepException("Stopped because some of the app's data couldn't be backed up.");
+                _logger.Warning("Continuing without those files at the user's request");
+            }
         }
         catch (Exception ex) when (ex is AdbException or IOException)
         {
@@ -470,8 +493,8 @@ public sealed class PatchSession
             _logger.Debug(output);
         _logger.Info("Asset restore complete");
 
-        string dataBackupPath = Path.Combine(_dataBackupPath, _data.PackageName);
-        if (!Directory.Exists(dataBackupPath) || !Directory.EnumerateFiles(dataBackupPath, "*", SearchOption.AllDirectories).Any())
+        string dataBackupPath = _dataBackupPath;
+        if (!File.Exists(dataBackupPath))
             return;
 
         Phase("Restoring app data");
@@ -480,7 +503,7 @@ public sealed class PatchSession
         string deviceDataPath = $"/sdcard/Android/data/{_data.PackageName}";
         try
         {
-            await ADBManager.RestoreAppDataDirectory(dataBackupPath, _data.PackageName, _logger);
+            await ADBManager.RestoreAppDataFromTar(dataBackupPath, _data.PackageName, _logger);
             await ADBManager.FixAppDataPermissions(deviceDataPath, _logger);
             _logger.Info("App data restored");
             _logger.Debug($"The backup is kept at [ {dataBackupPath} ]");
@@ -490,7 +513,7 @@ public sealed class PatchSession
             _logger.Error($"App data could not be restored automatically. The backup is kept at [ {dataBackupPath} ]", ex);
 
 #if WINDOWS
-            bool open = await PopupHelper.TwoAnswerQuestion("Lemon couldn't restore the app's data. Do you want to open the folder containing the backup now? It will not be deleted.", "Unable to Restore", "Yes", "No");
+            bool open = await PopupHelper.TwoAnswerQuestion("Lemon couldn't restore the app's data. Do you want to open the folder containing the backup now? It will not be deleted. The backup is a .tar file, which Windows and 7-Zip can open.", "Unable to Restore", "Yes", "No");
             if (open)
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dataBackupPath}\"") { UseShellExecute = true });
 #endif

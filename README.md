@@ -46,7 +46,7 @@ Each game's signing key is saved in the installer's private app data (`signing_k
 
 When the game has to be reinstalled:
 - **On Android (no PC):** OBBs are moved to `MelonLoader.Installer.App/obb_backup` before the uninstall and moved back afterwards. This works because apps allowed to install packages get read/write access to every app's `Android/obb` on Android 11+. If a patch fails with the game still installed, they're put back right away; otherwise they stay in the backup folder until the next successful patch or restore. `Android/data` gets no such exception, so save data there can't be preserved from the device.
-- **Over ADB (Windows):** `Android/data` is pulled to the PC and OBBs are moved aside on the device.
+- **Over ADB (Windows):** `Android/data/<package>` is saved on the PC as `patch_temp/<package>/data_backup.tar` (the one before it is kept as `data_backup.previous.tar`) and put back after the install; OBBs are moved aside on the device. A tar stream is used instead of `adb pull` because pulling recreates each file on Windows, which fails on deep mod folders (paths over 260 characters) and on names Windows doesn't allow. `cache/` and Unity's `il2cpp` folders are skipped. Files the game made private to itself can't be read over ADB; if there are any, the installer lists them and asks before continuing.
 
 ## Logs
 Every patch or restore writes a log with a header describing the device, installer version, target app and plugins:
