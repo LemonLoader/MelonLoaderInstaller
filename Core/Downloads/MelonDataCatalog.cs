@@ -20,11 +20,11 @@ public enum MelonDataKind
 /// </summary>
 /// <param name="Name">Release tag, or the branch for nightlies.</param>
 /// <param name="Detail">Extra description: prerelease, or commit and configuration for nightlies.</param>
-public sealed record MelonDataBuild(MelonDataKind Kind, string Name, string Detail, DateTimeOffset Date, string DownloadUrl)
+public sealed record MelonDataBuild(MelonDataKind Kind, string Name, string Detail, DateTimeOffset Date, string DownloadUrl, int Id = -1)
 {
     public string DisplayName => Kind == MelonDataKind.Release
         ? $"{Name}{(Detail.Length > 0 ? $" ({Detail})" : "")}"
-        : $"Nightly: {Name} {Detail} ({Date.ToLocalTime():yyyy-MM-dd})";
+        : $"Nightly {Id}: {Name} {Detail})";
 }
 
 /// <summary>
@@ -105,7 +105,8 @@ public static class MelonDataCatalog
                 run.GetProperty("head_branch").GetString() ?? "unknown",
                 sha[..Math.Min(7, sha.Length)] + (configuration.Length > 0 ? $" {configuration}" : ""),
                 artifact.GetProperty("created_at").GetDateTimeOffset(),
-                NightlyDownloadUrl(run.GetProperty("id").GetInt64(), name)));
+                NightlyDownloadUrl(run.GetProperty("id").GetInt64(), name),
+                (int)artifact.GetProperty("id").GetInt64()));
         }
 
         return builds.OrderByDescending(b => b.Date).Take(max).ToList();
