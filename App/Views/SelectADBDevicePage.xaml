@@ -36,31 +36,35 @@
         </CollectionView.Header>
         <CollectionView.ItemTemplate>
             <DataTemplate x:DataType="adb:DeviceData">
-                <Border Style="{StaticResource Card}">
-                    <VerticalStackLayout Spacing="2">
-                        <Label Text="{Binding Model}"
-                               TextColor="{StaticResource Light}"
-                               FontAttributes="Bold"
-                               FontSize="Medium" />
-                        <Label Text="{Binding Serial}"
-                               TextColor="{StaticResource ExtraLight}"
-                               FontSize="Micro" />
-                        <Label Text="{Binding State}"
-                               TextColor="{StaticResource ExtraLight}"
-                               FontSize="Micro" />
+                <!-- WinUI ignores the margin of an item template's root, so the spacing is padding here -->
+                <ContentView Padding="20,0,20,10">
+                    <Border Style="{StaticResource Card}"
+                            Margin="0">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="{Binding Model}"
+                                   TextColor="{StaticResource Light}"
+                                   FontAttributes="Bold"
+                                   FontSize="Medium" />
+                            <Label Text="{Binding Serial}"
+                                   TextColor="{StaticResource ExtraLight}"
+                                   FontSize="Micro" />
+                            <Label Text="{Binding State}"
+                                   TextColor="{StaticResource ExtraLight}"
+                                   FontSize="Micro" />
 
-                        <Border Style="{StaticResource PrimaryButton}"
-                                AutomationId="{Binding Serial}"
-                                Margin="0,10,0,0">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding BindingContext.DeviceTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
-                                                      CommandParameter="{Binding}" />
-                            </Border.GestureRecognizers>
-                            <Label Text="Use this Device"
-                                   Style="{StaticResource PrimaryButtonLabel}" />
-                        </Border>
-                    </VerticalStackLayout>
-                </Border>
+                            <Border Style="{StaticResource PrimaryButton}"
+                                    AutomationId="{Binding Serial}"
+                                    Margin="0,10,0,0">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding BindingContext.DeviceTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                                                          CommandParameter="{Binding}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="Use this Device"
+                                       Style="{StaticResource PrimaryButtonLabel}" />
+                            </Border>
+                        </VerticalStackLayout>
+                    </Border>
+                </ContentView>
             </DataTemplate>
         </CollectionView.ItemTemplate>
         <CollectionView.Footer>
