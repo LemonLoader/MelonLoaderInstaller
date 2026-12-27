@@ -102,7 +102,7 @@ public class Core {
 
         boolean hasBootstrap = Arrays.stream(libs).anyMatch(f -> f.contains("libBootstrap.so"));
         boolean hasDobby = Arrays.stream(libs).anyMatch(f -> f.contains("libdobby.so"));
-        if (hasBootstrap && hasDobby)
+        if ((hasBootstrap && hasDobby) || hasPatchMarker(info.publicSourceDir))
             status = Status.Patched;
 
         String label = info.packageName;
@@ -128,6 +128,18 @@ public class Core {
         }
 
         return new UnityApplicationData(label, info.packageName, apkPaths.toArray(new String[0]), status, icon);
+    }
+
+    // Every patch adds this; 0.7.5+ no longer ships libBootstrap/libdobby
+    private static boolean hasPatchMarker(String apkPath) {
+        if (apkPath == null)
+            return false;
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apkPath)) {
+            return zip.getEntry("assets/lemon_patch_date.txt") != null;
+        }
+        catch (Throwable ex) {
+            return false;
+        }
     }
 
     private static void print(UnityApplicationData unity) {
