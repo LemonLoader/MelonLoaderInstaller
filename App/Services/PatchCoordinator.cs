@@ -25,6 +25,12 @@ public static class PatchCoordinator
 
     private static async Task RunAsync(string title, string operation, UnityApplicationFinder.Data data, Func<PatchSession, CancellationToken, Task<PatchOutcome>> work)
     {
+        if (LeftoverObbRecovery.IsRunning)
+        {
+            await PopupHelper.Toast("Still putting back OBB files, try again in a moment.");
+            return;
+        }
+
         if (IsBusy)
         {
             await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");

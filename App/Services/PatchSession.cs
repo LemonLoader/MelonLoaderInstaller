@@ -145,6 +145,11 @@ public sealed class PatchSession
         // An in-place update leaves the data alone; only put back OBBs a failed earlier patch may have left in the backup.
         if (!_updateInPlace || _data.Source == UnityApplicationFinder.Source.PackageManager)
             await RestoreAppData();
+        else if (_data.Source == UnityApplicationFinder.Source.ADB)
+        {
+            Phase("Restoring app assets");
+            await RestoreObbsOverAdb();
+        }
 
         // The patched APKs are installed now; don't leave possibly gigabytes of copies behind.
         TryDeleteDirectory(_apkOutputPath);
@@ -476,10 +481,53 @@ public sealed class PatchSession
         }
 
         _logger.Info("Moving app assets (OBBs) aside");
-        string output = await ADBManager.TryMoveUsingScript($"/sdcard/Android/obb/{_data.PackageName}", $"/sdcard/Android/{_data.PackageName}.obb.lemon");
-        if (!string.IsNullOrWhiteSpace(output))
-            _logger.Debug(output);
+        var moved = await ADBManager.MoveUsingScript(ObbPath, AdbObbBackupPath);
+        if (moved.Moved > 0)
+            _logger.Info($"Moved {moved.Moved} OBB file(s) ({FormatSize(moved.MovedBytes)}) aside");
+        else if (moved.Failed.Count == 0)
+            _logger.Info("Game has no OBB files");
+
+        if (moved.Failed.Count > 0)
+        {
+            _logger.Warning($"Couldn't move {moved.Failed.Count} OBB file(s) aside:\n{string.Join("\n", moved.Failed)}");
+            bool continueAnyway = await PopupHelper.TwoAnswerQuestion("Some of the game's OBB files couldn't be backed up and would be deleted when the game is reinstalled. Continue anyway?", "Unable to Back Up OBBs", "Continue", "Stop");
+            if (!continueAnyway)
+                throw new PatchStepException("Stopped because the game's OBB files couldn't be backed up.");
+        }
+
+        if (await ADBManager.DirectoryHasFiles(DeviceObbBackupPath))
+            _logger.Info("Found OBBs left on the device by an interrupted on-device patch; they'll be put back after installing");
     }
+
+    private string ObbPath => $"/sdcard/Android/obb/{_data.PackageName}";
+    private string AdbObbBackupPath => $"/sdcard/Android/{_data.PackageName}.obb.lemon";
+    // Where the installer on the device parks OBBs (ObbBackup); a patch interrupted there leaves them behind
+    private string DeviceObbBackupPath => $"/sdcard/{AppPaths.FolderName}/obb_backup/{_data.PackageName}";
+
+    /// <summary>
+    /// Puts back OBBs from this patch's backup and from one left by an interrupted on-device patch. Never
+    /// overwrites files already in the game's folder (it may have been updated or redownloaded since).
+    /// </summary>
+    private async Task RestoreObbsOverAdb()
+    {
+        int moved = 0;
+        long bytes = 0;
+        foreach (string backup in new[] { AdbObbBackupPath, DeviceObbBackupPath })
+        {
+            var result = await ADBManager.MoveUsingScript(backup, ObbPath, keepExisting: true);
+            moved += result.Moved;
+            bytes += result.MovedBytes;
+
+            if (result.Skipped.Count > 0)
+                _logger.Warning($"{result.Skipped.Count} OBB file(s) were already in the game's folder and were kept; the older copies are left at [ {backup} ]");
+            if (result.Failed.Count > 0)
+                _logger.Error($"Couldn't restore {result.Failed.Count} OBB file(s). They are kept at [ {backup} ]; copy them to [ {ObbPath} ] or retry the patch.\n{string.Join("\n", result.Failed)}");
+        }
+
+        _logger.Info(moved > 0 ? $"Restored {moved} OBB file(s) ({FormatSize(bytes)})" : "No OBB files to restore");
+    }
+
+    private static string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0.0} KB";
 
     private async Task RestoreAppData()
     {
@@ -500,10 +548,7 @@ public sealed class PatchSession
 
         // Restoring /sdcard/Android/data over ADB always ended in permission problems, so only OBBs are restored
         // automatically and the user is pointed at the data backup.
-        string output = await ADBManager.TryMoveUsingScript($"/sdcard/Android/{_data.PackageName}.obb.lemon", $"/sdcard/Android/obb/{_data.PackageName}");
-        if (!string.IsNullOrWhiteSpace(output))
-            _logger.Debug(output);
-        _logger.Info("Asset restore complete");
+        await RestoreObbsOverAdb();
 
         string dataBackupPath = _dataBackupPath;
         if (!File.Exists(dataBackupPath))
@@ -587,7 +632,20 @@ public sealed class PatchSession
         else
             _logger.Warning($"The game's OBB files are kept at [ {obbs.BackupDirectory} ] and will be restored by the next successful patch or restore.");
 #else
-        await Task.CompletedTask;
+        if (_data.Source != UnityApplicationFinder.Source.ADB)
+            return;
+
+        try
+        {
+            if (await ADBManager.IsPackageInstalled(_data.PackageName))
+                await RestoreObbsOverAdb();
+            else if (await ADBManager.DirectoryHasFiles(AdbObbBackupPath))
+                _logger.Warning($"The game's OBB files are kept at [ {AdbObbBackupPath} ] on the device and will be restored by the next successful patch or restore.");
+        }
+        catch (Exception ex) when (ex is AdbException or IOException)
+        {
+            _logger.Error($"Couldn't check the game's OBB backup. If the game is missing data, its OBBs may be at [ {AdbObbBackupPath} ] on the device.", ex);
+        }
 #endif
     }
 

@@ -65,7 +65,7 @@ public sealed class ObbBackup(string packageName, IPatchLogger logger)
 
         try
         {
-            long bytes = await Task.Run(() => MoveTree(ObbDirectory, BackupDirectory));
+            var (bytes, _) = await Task.Run(() => MoveTree(ObbDirectory, BackupDirectory));
             TryDeleteEmpty(ObbDirectory);
             _logger.Info($"Moved {FormatSize(bytes)} of OBB files aside");
             _logger.Debug($"OBB backup: [ {BackupDirectory} ]");
@@ -79,7 +79,8 @@ public sealed class ObbBackup(string packageName, IPatchLogger logger)
     }
 
     /// <summary>
-    /// Moves backed-up OBBs back into the game's OBB directory.
+    /// Moves backed-up OBBs back into the game's OBB directory. Files already there are kept (the game may have been
+    /// updated or redownloaded since); their older copies stay in the backup.
     /// </summary>
     public async Task<bool> PutBackAsync()
     {
@@ -88,9 +89,11 @@ public sealed class ObbBackup(string packageName, IPatchLogger logger)
 
         try
         {
-            long bytes = await Task.Run(() => MoveTree(BackupDirectory, ObbDirectory));
+            var (bytes, skipped) = await Task.Run(() => MoveTree(BackupDirectory, ObbDirectory, keepExisting: true));
             TryDeleteEmpty(BackupDirectory);
-            _logger.Info($"Restored {FormatSize(bytes)} of OBB files");
+            _logger.Info(bytes > 0 ? $"Restored {FormatSize(bytes)} of OBB files" : "No OBB files needed restoring");
+            if (skipped > 0)
+                _logger.Warning($"{skipped} OBB file(s) were already in the game's folder and were kept; the older copies are left at [ {BackupDirectory} ]");
             return true;
         }
         catch (Exception ex)
@@ -100,22 +103,56 @@ public sealed class ObbBackup(string packageName, IPatchLogger logger)
         }
     }
 
+    public void DeleteBackup() => Directory.Delete(BackupDirectory, true);
+
+    public long BackupSize => HasBackup ? Directory.EnumerateFiles(BackupDirectory, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) : 0;
+
+    /// <summary>
+    /// Packages with OBBs still parked in the backup folder, i.e. from a patch that never finished (the device died,
+    /// the installer was killed).
+    /// </summary>
+    public static IReadOnlyList<string> LeftoverPackages()
+    {
+        string root = Path.Combine(AppPaths.BaseDirectory, "obb_backup");
+        try
+        {
+            if (!Directory.Exists(root))
+                return [];
+            return Directory.EnumerateDirectories(root)
+                .Where(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Any())
+                .Select(Path.GetFileName)
+                .ToList()!;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning($"Couldn't look for leftover OBB backups: {ex.Message}");
+            return [];
+        }
+    }
+
     /// <summary>
     /// Moves every file under <paramref name="source"/> into <paramref name="destination"/>, keeping the layout.
     /// File.Move renames when possible and falls back to copy+delete across file systems.
     /// </summary>
-    private static long MoveTree(string source, string destination)
+    private static (long Bytes, int Skipped) MoveTree(string source, string destination, bool keepExisting = false)
     {
         long total = 0;
+        int skipped = 0;
         foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).ToArray())
         {
             string target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            if (keepExisting && File.Exists(target))
+            {
+                skipped++;
+                continue;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             total += new FileInfo(file).Length;
             File.Move(file, target, true);
         }
 
-        return total;
+        return (total, skipped);
     }
 
     private static void TryDeleteEmpty(string directory)
@@ -131,5 +168,5 @@ public sealed class ObbBackup(string packageName, IPatchLogger logger)
         }
     }
 
-    private static string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0.0} KB";
+    public static string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0.0} KB";
 }

@@ -5,7 +5,7 @@ namespace MelonLoader.Installer.App.Services;
 /// </summary>
 public static class AppPaths
 {
-    private const string FolderName = "MelonLoader.Installer.App";
+    public const string FolderName = "MelonLoader.Installer.App";
 
     /// <summary>
     /// Working directory for patching and logs. On Android this is in shared storage (needs all files access)
