@@ -208,58 +208,71 @@ internal static class ADBManager
         }
     }
 
-    public static async Task PullDirectoryToPath(string deviceFolderPath, string destinationFolderPath, bool stripIl2cpp = false, IPatchLogger? logger = null)
+    /// <summary>
+    /// Saves Android/data/&lt;package&gt; as a tar file on the PC.
+    /// </summary>
+    /// <remarks>
+    /// A tar stream instead of adb pull: pulling recreates every file on Windows, which fails on paths over 260
+    /// characters (adb isn't long-path aware; deep mod folders hit it), on names differing only in case, and on
+    /// characters Windows doesn't allow. The stream goes through exec-out because adb shell on Windows mangles
+    /// binary output; tar's errors and exit code go to files on the device since exec-out has no stderr.
+    /// </remarks>
+    /// <param name="excludes">Paths relative to Android/data, e.g. "pkg/files/il2cpp".</param>
+    /// <returns>null if the app has no data directory, otherwise the files that couldn't be read (the app made them
+    /// private to itself) and so aren't in the backup.</returns>
+    public static async Task<IReadOnlyList<string>?> BackupAppDataToTar(string packageName, string localTarPath, IEnumerable<string> excludes, IPatchLogger? logger = null, CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(destinationFolderPath);
-
-        logger?.Debug($"Pulling [ {deviceFolderPath} ]");
-
-        try
+        string deviceDir = $"/sdcard/Android/data/{packageName}";
+        if (await RunShell($"[ -d \"{deviceDir}\" ] && echo yes || echo no") != "yes")
         {
-            await CallADBDirect($"pull \"{deviceFolderPath}\" \"{destinationFolderPath}\"");
-        }
-        catch (AdbException ex) when (ex.Message.Contains("No such file or directory"))
-        {
-            logger?.Debug($"{deviceFolderPath} does not exist, nothing to back up");
-            return;
+            logger?.Debug($"{deviceDir} does not exist, nothing to back up");
+            return null;
         }
 
-        if (stripIl2cpp)
-        {
-            // assumes we're working on an Android data folder
-            string path = Path.Combine(destinationFolderPath, Path.GetFileName(deviceFolderPath).TrimEnd('/'));
+        const string status = "/data/local/tmp/lemon_tar";
+        string excludeArgs = string.Concat(excludes.Select(e => $" --exclude='{e}'"));
+        logger?.Debug($"Archiving [ {deviceDir} ]");
 
-            // unity creates a "il2cpp_tmp" folder when the il2cpp folder can't be accessed (which happens with this pull/push cycle for some reason)
-            foreach (string folder in new[] { "il2cpp", "il2cpp_tmp" })
-            {
-                string il2Folder = Path.Combine(path, "files", folder);
-                if (Directory.Exists(il2Folder))
-                    Directory.Delete(il2Folder, true);
-            }
+        await ExecOutToFile($"cd /sdcard/Android/data && tar -cf -{excludeArgs} '{packageName}' 2>{status}.err; echo $? >{status}.rc", localTarPath, cancellationToken);
+
+        string exitCode = await RunShell($"cat {status}.rc", throwOnError: false);
+        string errors = await RunShell($"cat {status}.err; rm -f {status}.rc {status}.err", throwOnError: false);
+        // tar carries on past unreadable files; anything else is a real failure
+        List<string> unreadable = [];
+        foreach (string line in errors.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            const string prefix = "tar: can't open '", suffix = "': Permission denied";
+            if (line.StartsWith(prefix, StringComparison.Ordinal) && line.EndsWith(suffix, StringComparison.Ordinal))
+                unreadable.Add(line[prefix.Length..^suffix.Length]);
+            else if (line != "tar: had errors")
+                throw new AdbException($"Archiving {deviceDir} failed ({exitCode.Trim()}): {errors}");
         }
+        if (exitCode.Trim() != "0" && unreadable.Count == 0)
+            throw new AdbException($"Archiving {deviceDir} failed ({exitCode.Trim()}): {errors}");
+
+        logger?.Debug($"Backed up {new FileInfo(localTarPath).Length / (1024 * 1024)} MB to [ {localTarPath} ]");
+        return unreadable;
     }
 
     /// <summary>
-    /// Copies a backed-up Android/data/&lt;package&gt; folder back onto the device. Throws if it can't.
+    /// Copies a backup made by <see cref="BackupAppDataToTar"/> back into Android/data. Throws if it can't.
     /// </summary>
     /// <remarks>
-    /// Pushing straight into Android/data is unreliable: adbd's directory creation there randomly fails with
-    /// "secure_mkdirs failed: Operation not permitted" (seen on Quest 3), and adb still reports the files as pushed.
-    /// Pushing to a staging folder in plain shared storage always works, and a shell cp from there reports real errors.
+    /// The tar is pushed to plain shared storage and extracted by a shell command: adbd's own directory creation in
+    /// Android/data randomly fails with "secure_mkdirs failed: Operation not permitted" (seen on Quest 3) while
+    /// adb still reports success, and a shell command reports real errors.
     /// </remarks>
-    public static async Task RestoreAppDataDirectory(string localPackageFolder, string packageName, IPatchLogger? logger = null)
+    public static async Task RestoreAppDataFromTar(string localTarPath, string packageName, IPatchLogger? logger = null)
     {
         const string staging = "/sdcard/MelonLoader.Installer.App/restore_staging";
-        string target = $"/sdcard/Android/data/{packageName}";
 
         await RunShell($"rm -rf {staging} && mkdir -p {staging}", logger);
-
-        logger?.Debug($"Pushing [ {localPackageFolder} ] to [ {staging} ]");
-        await CallADBDirect($"push \"{localPackageFolder}\" \"{staging}/\"");
+        await CallADBDirect($"push \"{localTarPath}\" \"{staging}/data.tar\"");
 
         try
         {
-            await RunShell($"mkdir -p \"{target}\" && cp -R \"{staging}/{packageName}/.\" \"{target}/\"", logger);
+            // -o: files belong to the shell user either way; FixAppDataPermissions makes them usable by the app
+            await RunShell($"mkdir -p '/sdcard/Android/data/{packageName}' && tar -xof {staging}/data.tar -C /sdcard/Android/data", logger);
         }
         finally
         {
@@ -268,11 +281,51 @@ internal static class ADBManager
     }
 
     /// <summary>
+    /// Runs <paramref name="command"/> on the device and writes its raw stdout to <paramref name="localPath"/>.
+    /// </summary>
+    private static async Task ExecOutToFile(string command, string localPath, CancellationToken cancellationToken)
+    {
+        DeviceData device = RequireDevice();
+        EnsureInitialized();
+
+        using Process proc = new()
+        {
+            StartInfo = new()
+            {
+                FileName = _adbExePath,
+                Arguments = $"-s {device.Serial} exec-out \"{command}\"",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            }
+        };
+
+        proc.Start();
+        Task<string> stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await using (FileStream file = File.Create(localPath))
+                await proc.StandardOutput.BaseStream.CopyToAsync(file, cancellationToken);
+            await proc.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(); } catch (InvalidOperationException) { }
+            throw;
+        }
+
+        if (proc.ExitCode != 0)
+            throw new AdbException($"adb exec-out exited with {proc.ExitCode}: {(await stderr).Trim()}");
+    }
+
+    /// <summary>
     /// Runs a shell command on the device and throws if it exits non-zero.
     /// </summary>
     private static async Task<string> RunShell(string command, IPatchLogger? logger = null, bool throwOnError = true)
     {
-        ConsoleOutputReceiver receiver = new();
+        // The exit code decides failure; the library would otherwise throw on any output that looks like an error
+        ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
         await Client.ExecuteRemoteCommandAsync($"{command} 2>&1; echo \"exit=$?\"", RequireDevice(), receiver);
         string output = receiver.ToString().Trim();
 
