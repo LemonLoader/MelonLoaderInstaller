@@ -99,6 +99,9 @@ public class PatchAppPageViewModel : BindableObject
         ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
         ResetOptionsCommand = new Command(() => SetOptions(PatchOptions.Default));
         TogglePermissionsCommand = new Command(() => PermissionsExpanded = !PermissionsExpanded);
+#if DEBUG
+        DebugHooks.ExpandOptions = () => MainThread.BeginInvokeOnMainThread(() => AdvancedExpanded = PermissionsExpanded = true);
+#endif
 
         foreach (GamePermission permission in GamePermissions.Optional)
         {

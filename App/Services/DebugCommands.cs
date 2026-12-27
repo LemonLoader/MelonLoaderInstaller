@@ -26,6 +26,7 @@ public static class DebugCommands
           devices               (Windows) list ADB devices
           device <serial>       (Windows) select an ADB device
           refresh               rescan apps
+          expand                open the Patcher page's advanced options and permission list
           probe <dir>           check whether the app can list/read/write a directory (storage access testing)
         """;
 
@@ -202,6 +203,11 @@ public static class DebugCommands
                 Reply(Probe(arg));
                 break;
 
+            case "expand":
+                DebugHooks.ExpandOptions?.Invoke();
+                Reply("expanded the patcher's options");
+                break;
+
             case "refresh":
                 DebugHooks.RefreshApps?.Invoke();
                 Reply("refreshing apps");
@@ -294,5 +300,6 @@ public static class DebugCommands
 public static class DebugHooks
 {
     public static Action? RefreshApps { get; set; }
+    public static Action? ExpandOptions { get; set; }
 }
 #endif

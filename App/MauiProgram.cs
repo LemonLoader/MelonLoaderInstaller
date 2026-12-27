@@ -18,6 +18,15 @@ public static class MauiProgram
                 fonts.AddFont("Inter-SemiBold.ttf", "InterSemiBold");
             });
 
+#if WINDOWS
+        // WinUI reserves 120px for a CheckBox label MAUI never shows
+        Microsoft.Maui.Handlers.CheckBoxHandler.Mapper.AppendToMapping("NoLabelSpace", (handler, _) =>
+        {
+            handler.PlatformView.MinWidth = 0;
+            handler.PlatformView.Padding = new Microsoft.UI.Xaml.Thickness(0);
+        });
+#endif
+
         // Tabs are declared in AppShell.xaml; the patching console is pushed directly by PatchCoordinator.
         return builder.Build();
     }

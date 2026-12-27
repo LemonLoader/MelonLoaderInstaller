@@ -166,7 +166,7 @@
                                                  BindableLayout.ItemsSource="{Binding PermissionChoices}">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="viewmodels:PatchAppPageViewModel+PermissionChoice">
-                                        <Grid ColumnDefinitions="Auto, *" Padding="0,4">
+                                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" Padding="0,4">
                                             <CheckBox IsChecked="{Binding IsSelected}"
                                                       Color="{StaticResource Light}"
                                                       VerticalOptions="Start" />
