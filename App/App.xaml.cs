@@ -24,6 +24,13 @@ public partial class App : Application
         // Permissions are granted in system settings screens; re-check whenever the user comes back.
         window.Resumed += (_, _) => PermissionService.NotifyMayHaveChanged();
 
+        // A patch interrupted on the device leaves the game's OBBs in the backup folder
+        window.Created += (_, _) => MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            await Task.Delay(1000);
+            await LeftoverObbRecovery.CheckOnceAsync();
+        });
+
         return window;
     }
 }

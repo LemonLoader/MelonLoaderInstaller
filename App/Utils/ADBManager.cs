@@ -194,7 +194,23 @@ internal static class ADBManager
     /// <summary>
     /// Moves a directory on the device using the copy script, returning its output.
     /// </summary>
-    public static async Task<string> TryMoveUsingScript(string source, string dest)
+    public static async Task<bool> DirectoryHasFiles(string devicePath)
+    {
+        ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
+        await Client.ExecuteRemoteCommandAsync($"find \"{devicePath}\" -type f 2>/dev/null | head -1", RequireDevice(), receiver);
+        return receiver.ToString().Trim().Length > 0;
+    }
+
+    /// <summary>
+    /// Result of <see cref="MoveUsingScript"/>, parsed from the script's per-file output.
+    /// </summary>
+    public sealed record ScriptMoveResult(bool SourceMissing, int Moved, long MovedBytes, IReadOnlyList<string> Skipped, IReadOnlyList<string> Failed, string Output);
+
+    /// <summary>
+    /// Moves a directory's files on the device by copying them (new files, mode 644) and deleting the originals.
+    /// With <paramref name="keepExisting"/>, files already in the destination are left alone and their source copy is kept.
+    /// </summary>
+    public static async Task<ScriptMoveResult> MoveUsingScript(string source, string dest, bool keepExisting = false)
     {
         DeviceData device = RequireDevice();
 
@@ -205,9 +221,36 @@ internal static class ADBManager
             _copyingToolInstalled = true;
         }
 
-        ConsoleOutputReceiver receiver = new();
-        await Client.ExecuteRemoteCommandAsync($"/system/bin/sh {CopyScriptDevicePath} \"{source}\" \"{dest}\"", device, receiver);
-        return receiver.ToString().Trim();
+        ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
+        await Client.ExecuteRemoteCommandAsync($"/system/bin/sh {CopyScriptDevicePath} \"{source}\" \"{dest}\"{(keepExisting ? " keep" : "")}", device, receiver);
+        string output = receiver.ToString().Trim();
+
+        bool missing = false;
+        int moved = 0;
+        long bytes = 0;
+        List<string> skipped = [], failed = [];
+        foreach (string line in output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line == "LEMON_NOSOURCE")
+                missing = true;
+            else if (line.StartsWith("LEMON_MOVED "))
+            {
+                moved++;
+                string[] parts = line.Split(' ', 3);
+                if (parts.Length > 1 && long.TryParse(parts[1], out long size))
+                    bytes += size;
+            }
+            else if (line.StartsWith("LEMON_SKIPPED "))
+                skipped.Add(line["LEMON_SKIPPED ".Length..]);
+            else if (line.StartsWith("LEMON_FAILED "))
+                failed.Add(line["LEMON_FAILED ".Length..]);
+        }
+
+        // Anything the script doesn't recognise (a shell error, say) counts as a failure, so nothing reports success by default
+        if (!missing && moved == 0 && skipped.Count == 0 && failed.Count == 0 && output.Length > 0)
+            failed.Add(output);
+
+        return new(missing, moved, bytes, skipped, failed, output);
     }
 
     /// <summary>
