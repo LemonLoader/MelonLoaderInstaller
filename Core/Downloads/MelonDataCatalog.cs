@@ -47,7 +47,7 @@ public static class MelonDataCatalog
         $"https://nightly.link/{Owner}/{Repository}/actions/runs/{runId}/{artifactName}.zip";
 
     /// <summary>
-    /// Releases that have a melon_data asset, newest first.
+    /// Releases that have a lemon_data or melon_data asset, newest first.
     /// </summary>
     public static async Task<IReadOnlyList<MelonDataBuild>> GetReleasesAsync(HttpClient client, CancellationToken cancellationToken = default)
     {
@@ -60,9 +60,8 @@ public static class MelonDataCatalog
             if (release.GetProperty("draft").GetBoolean())
                 continue;
 
-            JsonElement asset = release.GetProperty("assets").EnumerateArray()
-                .FirstOrDefault(a => a.GetProperty("name").GetString()?.StartsWith(LemonDownloads.MelonDataAssetPrefix, StringComparison.Ordinal) == true);
-            if (asset.ValueKind == JsonValueKind.Undefined)
+            string? url = LemonDownloads.FindMelonDataUrl(release);
+            if (url == null)
                 continue;
 
             builds.Add(new MelonDataBuild(
@@ -70,7 +69,7 @@ public static class MelonDataCatalog
                 release.GetProperty("tag_name").GetString() ?? "unknown",
                 release.GetProperty("prerelease").GetBoolean() ? "prerelease" : "",
                 release.TryGetProperty("published_at", out JsonElement date) && date.ValueKind == JsonValueKind.String ? date.GetDateTimeOffset() : default,
-                asset.GetProperty("browser_download_url").GetString()!));
+                url));
         }
 
         return builds;

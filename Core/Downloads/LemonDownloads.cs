@@ -16,7 +16,12 @@ namespace MelonLoader.Installer.Core;
 public static class LemonDownloads
 {
     public const string MelonDataReleaseApi = "https://api.github.com/repos/LemonLoader/MelonLoader/releases/latest";
-    public const string MelonDataAssetPrefix = "melon_data";
+
+    /// <summary>
+    /// Release asset names, preferred first. 0.7.5+ uses lemon_data: installers from before then download any latest
+    /// melon_data, but can't patch it in correctly.
+    /// </summary>
+    public static readonly string[] MelonDataAssetPrefixes = ["lemon_data", "melon_data"];
 
     public const string UnityDependencyUrlTemplate = "https://unity.bepinex.dev/android/{0}/{1}.zip";
     public const string ChinaUnityDependencyUrlTemplate = "https://github.com/LemonLoader/MelonLoader.UnityDependencies.China/releases/download/{0}/libunity.so.{1}";
@@ -58,13 +63,27 @@ public static class LemonDownloads
 
         string releaseName = json.RootElement.TryGetProperty("tag_name", out JsonElement tag) ? tag.GetString() ?? "unknown" : "unknown";
 
-        JsonElement asset = json.RootElement.GetProperty("assets").EnumerateArray()
-            .FirstOrDefault(a => a.GetProperty("name").GetString()?.StartsWith(MelonDataAssetPrefix, StringComparison.Ordinal) == true);
+        string url = FindMelonDataUrl(json.RootElement)
+            ?? throw new InvalidOperationException($"The latest MelonLoader release ({releaseName}) has no {MelonDataAssetPrefixes[0]} asset.");
 
-        if (asset.ValueKind == JsonValueKind.Undefined)
-            throw new InvalidOperationException($"The latest MelonLoader release ({releaseName}) has no {MelonDataAssetPrefix} asset.");
+        return (url, releaseName);
+    }
 
-        return (asset.GetProperty("browser_download_url").GetString()!, releaseName);
+    /// <summary>
+    /// Download URL of the data package in a GitHub release, or null if it has none.
+    /// </summary>
+    internal static string? FindMelonDataUrl(JsonElement release)
+    {
+        foreach (string prefix in MelonDataAssetPrefixes)
+        {
+            foreach (JsonElement asset in release.GetProperty("assets").EnumerateArray())
+            {
+                if (asset.GetProperty("name").GetString()?.StartsWith(prefix, StringComparison.Ordinal) == true)
+                    return asset.GetProperty("browser_download_url").GetString();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

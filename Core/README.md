@@ -44,7 +44,7 @@ Input files (the APKs, melon data and Unity dependencies) are never deleted; onl
 Both also look inside a single nested zip, which is how GitHub artifact downloads wrap their content. `Inspect` checks
 a file without extracting it, so a front end can reject a bad file when it's picked rather than mid-patch.
 
-`MelonDataCatalog` lists releases with a melon_data asset and recent melon_data workflow artifacts (nightlies).
+`MelonDataCatalog` lists releases with a lemon_data (0.7.5+) or melon_data asset and recent melon_data workflow artifacts (nightlies).
 
 `IPatchLogger` receives levelled messages (`Debug`/`Info`/`Warning`/`Error`). Loggers that only implement
 `Log(string)` (older plugins) still work; levels are then prefixed to the text.
