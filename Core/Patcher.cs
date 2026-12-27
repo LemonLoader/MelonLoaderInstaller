@@ -45,6 +45,20 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
     /// </summary>
     public event Action<PatchStepProgress>? StepStarted;
 
+    /// <summary>
+    /// Adds a dex file to the patched base APK as the next classesN.dex. Call it from <see cref="Plugin.Run"/>.
+    /// </summary>
+    /// <returns>The entry name it was added as; see <see cref="ApkDex.Add(string, byte[])"/>.</returns>
+    public string AddDex(byte[] dex)
+    {
+        string name = ApkDex.Add(Info.OutputBaseApkPath, dex);
+        Logger.Info($"Added dex as {name}");
+        return name;
+    }
+
+    /// <inheritdoc cref="AddDex(byte[])"/>
+    public string AddDex(string dexPath) => AddDex(File.ReadAllBytes(dexPath));
+
     public async Task<bool> RunAsync(CancellationToken cancellationToken = default)
     {
         Stopwatch total = Stopwatch.StartNew();
