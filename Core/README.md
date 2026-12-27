@@ -49,6 +49,38 @@ a file without extracting it, so a front end can reject a bad file when it's pic
 `IPatchLogger` receives levelled messages (`Debug`/`Info`/`Warning`/`Error`). Loggers that only implement
 `Log(string)` (older plugins) still work; levels are then prefixed to the text.
 
+## Plugins
+
+A plugin derives from `Plugin` and lists the packages it supports. `Run` is called during the "Run plugins" step,
+after MelonLoader's files are extracted and before the APK is repacked. To change the manifest, override
+`PatchManifest` instead of opening the APK yourself: it gets the base APK's manifest after the installer's own changes,
+and it is saved afterwards.
+
+```csharp
+public class MyPlugin : Plugin
+{
+    public override string Name => "My mod's requirements";
+    public override string[] CompatiblePackages => ["com.example.game"];
+    public override bool Run(Patcher patcher) => true;
+
+    public override void PatchManifest(Patcher patcher, AndroidManifest manifest)
+    {
+        manifest.AddPermission("android.permission.BLUETOOTH_CONNECT");
+        manifest.AddPermission("android.permission.BLUETOOTH", maxSdkVersion: 30);
+        manifest.AddFeature("oculus.software.handtracking");          // not required by default
+        manifest.SetMetaData("com.oculus.handtracking.version", "V2.0");
+        AndroidManifest.SetAttribute(manifest.Application, "usesCleartextTraffic", true);
+        AndroidManifest.SetAttribute(manifest.LauncherActivity!, "screenOrientation", 0);
+    }
+}
+```
+
+`AndroidManifest` also has `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `GetAttribute`,
+`SetAttributeIfMissing` and `AddChild`, and `Root` gives the whole element tree. android: attributes are set by
+name: their resource ids come from `AndroidAttributes`, generated from the Android SDK, and an unknown name throws.
+Values can be string, bool or int. To edit a manifest at another time, use
+`AndroidManifest.Edit(apkPath, manifest => ...)`.
+
 ## Rules that keep it browser-compatible
 
 The project declares `browser` as a supported platform, so the platform analyzer (CA1416) warns when an API that

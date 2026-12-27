@@ -90,4 +90,20 @@ public abstract class Plugin
     /// Called when the InstallPlugins patch step is ran
     /// </summary>
     public abstract bool Run(Patcher patcher);
+
+    /// <summary>
+    /// Called while the base APK's manifest is being patched, after the installer's own changes and before it is
+    /// saved. Override it to add permissions, features, meta-data or attributes without opening the APK yourself.
+    /// To edit a manifest at another time, use <see cref="AndroidManifest.Edit"/>.
+    /// </summary>
+    public virtual void PatchManifest(Patcher patcher, AndroidManifest manifest)
+    {
+    }
+
+    /// <summary>
+    /// Whether this plugin should run for the app being patched.
+    /// </summary>
+    internal bool AppliesTo(Patcher patcher) =>
+        // the package name ends up being empty on windows when patching without a device
+        string.IsNullOrEmpty(patcher.Args.PackageName) || CompatiblePackages.Contains(patcher.Args.PackageName);
 }
