@@ -52,6 +52,13 @@ public static class PopupHelper
 
     public static Task<bool> TwoAnswerQuestion(string message, string title, string yes, string no)
     {
+#if DEBUG
+        if (DebugHooks.AutoAnswer is bool answer)
+        {
+            AppLog.Info($"[debug] auto-answered '{title}' with {(answer ? yes : no)}: {message}");
+            return Task.FromResult(answer);
+        }
+#endif
         return MainThread.InvokeOnMainThreadAsync(async () =>
         {
             if (CurrentPage is Page page)

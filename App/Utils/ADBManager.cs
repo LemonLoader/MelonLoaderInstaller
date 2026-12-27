@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AdvancedSharpAdbClient;
 using AdvancedSharpAdbClient.DeviceCommands;
 using AdvancedSharpAdbClient.Exceptions;
@@ -156,11 +157,29 @@ internal static class ADBManager
         await Client.UninstallAsync(RequireDevice(), packageName, cancellationToken);
     }
 
-    public static async Task<bool> IsPackageInstalled(string packageName)
+    public static async Task<bool> IsPackageInstalled(string packageName) => (await GetUsersWithPackage(packageName)).Count > 0;
+
+    /// <summary>
+    /// The Android users (Quest accounts) the package is installed for. adb install and uninstall act on all of them.
+    /// </summary>
+    public static async Task<IReadOnlyList<int>> GetUsersWithPackage(string packageName)
     {
-        ConsoleOutputReceiver receiver = new();
-        await Client.ExecuteRemoteCommandAsync($"pm path {packageName}", RequireDevice(), receiver);
-        return receiver.ToString().Contains("package:");
+        ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
+        await Client.ExecuteRemoteCommandAsync($"dumpsys package {packageName}", RequireDevice(), receiver);
+
+        return Regex.Matches(receiver.ToString(), @"^\s*User (\d+):.*\binstalled=true", RegexOptions.Multiline)
+            .Select(m => int.Parse(m.Groups[1].Value))
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>
+    /// Removes the package for one user only, e.g. one that didn't have it before an install that added it for everyone.
+    /// </summary>
+    public static async Task UninstallForUser(string packageName, int user)
+    {
+        ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
+        await Client.ExecuteRemoteCommandAsync($"pm uninstall --user {user} {packageName}", RequireDevice(), receiver);
     }
 
     private static void PushResource(string resourceName, string devicePath)

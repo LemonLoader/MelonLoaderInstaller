@@ -51,7 +51,14 @@ public class Core {
             Context ctx = app.getApplicationContext();
             PackageManager pkg = ctx.getPackageManager();
 
-            List<ApplicationInfo> infos = pkg.getInstalledApplications(PackageManager.GET_META_DATA);
+            // PackageManager.MATCH_ANY_USER (hidden): also games only installed on other accounts
+            List<ApplicationInfo> infos;
+            try {
+                infos = pkg.getInstalledApplications(PackageManager.GET_META_DATA | 0x00400000);
+            }
+            catch (SecurityException ex) {
+                infos = pkg.getInstalledApplications(PackageManager.GET_META_DATA);
+            }
             for (ApplicationInfo info : infos) {
                 try {
                     UnityApplicationData unity = describe(pkg, info);

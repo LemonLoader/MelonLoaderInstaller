@@ -61,6 +61,31 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         }
     }
 
+    private static bool IsMainUser => ((Android.OS.UserManager)Context.GetSystemService(Context.UserService)!).IsSystemUser;
+
+    /// <summary>
+    /// Copies on other accounts keep the original signature and block the patched install, and apps can't see them.
+    /// The main account can remove every copy through the system's "uninstall for all users" screen.
+    /// </summary>
+    private async Task<PackageInstallResult> UninstallForAllUsers(CancellationToken cancellationToken)
+    {
+        _logger.Warning("This also removes the app (and its data) from other accounts on this device");
+
+        Intent intent = new(Intent.ActionUninstallPackage, Android.Net.Uri.Parse("package:" + _data.PackageName));
+        intent.PutExtra("android.intent.extra.UNINSTALL_ALL_USERS", true); // Intent.EXTRA_UNINSTALL_ALL_USERS (hidden)
+        intent.PutExtra(Intent.ExtraReturnResult, true);
+
+        try
+        {
+            Android.App.Result result = await MainThread.InvokeOnMainThreadAsync(() => MainActivity.StartForResultAsync(intent)).WaitAsync(ResultTimeout, cancellationToken);
+            return new(result == Android.App.Result.Ok ? PackageInstallStatus.Success : PackageInstallStatus.FailureAborted, null);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            return new(PackageInstallStatus.Failure, ex.Message);
+        }
+    }
+
     private async Task<bool> UninstallAsync(CancellationToken cancellationToken)
     {
         for (int attempt = 1; IsPackageInstalled(); attempt++)
@@ -69,9 +94,17 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
 
             _logger.Info("Uninstalling the installed copy, please confirm on the device");
 
-            var (sender, resultTask) = PackageInstallerResultReceiver.CreateCallback(Context);
-            Context.PackageManager!.PackageInstaller.Uninstall(_data.PackageName, sender);
-            PackageInstallResult result = await WaitForResult(resultTask, cancellationToken);
+            PackageInstallResult result;
+            if (IsMainUser)
+            {
+                result = await UninstallForAllUsers(cancellationToken);
+            }
+            else
+            {
+                var (sender, resultTask) = PackageInstallerResultReceiver.CreateCallback(Context);
+                Context.PackageManager!.PackageInstaller.Uninstall(_data.PackageName, sender);
+                result = await WaitForResult(resultTask, cancellationToken);
+            }
 
             if (await WaitForInstalledState(false))
             {
@@ -113,6 +146,12 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
             }
 
             _logger.Warning($"Install did not complete (attempt {attempt}/{MaxAttempts}): {result}");
+            if (result.Status == PackageInstallStatus.FailureConflict && !asUpdate && !IsMainUser)
+            {
+                _logger.Error("The app is probably still installed on another account on this device. Patch it from the device's main account, or with LemonLoader on a PC.");
+                return false;
+            }
+
             if (!await AskRetry(attempt, $"Installing the app failed ({DescribeInstallFailure(result)})."))
                 return false;
         }
@@ -188,9 +227,15 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         return IsPackageInstalled() == installed;
     }
 #else
+    private IReadOnlyList<int> _usersBefore = [];
+
     private async Task<bool> UninstallAsync(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(_data.PackageName) || !await ADBManager.IsPackageInstalled(_data.PackageName))
+        if (string.IsNullOrEmpty(_data.PackageName))
+            return true;
+
+        _usersBefore = await ADBManager.GetUsersWithPackage(_data.PackageName);
+        if (_usersBefore.Count == 0)
             return true;
 
         _logger.Info("Uninstalling the installed copy");
@@ -215,8 +260,12 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
             _logger.Info("Installing over ADB, please wait");
             try
             {
+                if (asUpdate && _usersBefore.Count == 0 && !string.IsNullOrEmpty(_data.PackageName))
+                    _usersBefore = await ADBManager.GetUsersWithPackage(_data.PackageName);
+
                 await ADBManager.InstallAPKs(apks, asUpdate, cancellationToken);
                 _logger.Info("Install successful");
+                await RemoveFromNewUsers();
                 return true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -225,6 +274,19 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
                 if (!await AskRetry(attempt, $"Installing the app failed ({ex.Message})."))
                     return false;
             }
+        }
+    }
+
+    // adb install adds the app for every account; take it back off the ones that didn't have it
+    private async Task RemoveFromNewUsers()
+    {
+        if (_usersBefore.Count == 0)
+            return;
+
+        foreach (int user in (await ADBManager.GetUsersWithPackage(_data.PackageName)).Except(_usersBefore))
+        {
+            _logger.Debug($"Removing the app from user {user}, which didn't have it before");
+            await ADBManager.UninstallForUser(_data.PackageName, user);
         }
     }
 #endif
