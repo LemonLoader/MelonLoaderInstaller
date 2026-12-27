@@ -46,15 +46,16 @@
                        WidthRequest="60" />
 
                 <!-- Two labels, not spans: truncated spans crash MauiTextView on Android (#16) -->
-                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                <FlexLayout Grid.Column="1" Direction="Row" AlignItems="Start">
                     <Label Text="{Binding AppName}"
+                           FlexLayout.Shrink="1"
                            TextColor="{StaticResource Light}"
                            FontAttributes="Bold"
                            LineBreakMode="TailTruncation" />
-                    <Label Grid.Column="1"
-                           Text="{Binding StatusString}"
+                    <Label Text="{Binding StatusString}"
+                           FlexLayout.Shrink="0"
                            TextColor="{StaticResource ExtraLight}" />
-                </Grid>
+                </FlexLayout>
 
                 <Label Grid.Row="1"
                        Grid.Column="1"
@@ -193,16 +194,57 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <Border x:Name="CustomPatchButton"
-                            AutomationId="CustomPatchButton"
+                    <Border AutomationId="CustomPatchesOption"
                             Style="{StaticResource Card}">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
-                        </Border.GestureRecognizers>
-                        <Label Text="Add or Remove Custom Patches"
-                               TextColor="{StaticResource Light}"
-                               FontSize="Small"
-                               HorizontalTextAlignment="Center" />
+                        <VerticalStackLayout>
+                            <Label Text="Custom patches"
+                                   TextColor="{StaticResource ExtraLight}"
+                                   FontSize="12" />
+                            <Label Text="{Binding PluginsText}"
+                                   TextColor="{StaticResource Light}"
+                                   FontSize="14" />
+
+                            <VerticalStackLayout Margin="0,4,0,0"
+                                                 BindableLayout.ItemsSource="{Binding Plugins}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:PatchAppPageViewModel+PluginItem">
+                                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8" Padding="0,4">
+                                            <VerticalStackLayout>
+                                                <Label Text="{Binding Name}"
+                                                       TextColor="{StaticResource Light}"
+                                                       FontSize="14" />
+                                                <Label Text="{Binding Detail}"
+                                                       TextColor="{StaticResource ExtraLight}"
+                                                       FontSize="12"
+                                                       LineBreakMode="WordWrap" />
+                                            </VerticalStackLayout>
+                                            <Label Grid.Column="1"
+                                                   Text="✕"
+                                                   TextColor="{StaticResource Light}"
+                                                   ToolTipProperties.Text="Remove"
+                                                   VerticalOptions="Center"
+                                                   Padding="8,4">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding RemoveCommand}" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+
+                            <Label x:Name="CustomPatchButton"
+                                   AutomationId="CustomPatchButton"
+                                   Text="Add a custom patch (.dll)"
+                                   TextColor="{StaticResource Light}"
+                                   TextDecorations="Underline"
+                                   FontSize="13"
+                                   Margin="0,6,0,0">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
+                                </Label.GestureRecognizers>
+                            </Label>
+                        </VerticalStackLayout>
                     </Border>
 
                     <Label AutomationId="ResetOptions"

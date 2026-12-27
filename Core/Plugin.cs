@@ -22,14 +22,13 @@ public abstract class Plugin
     }
 
     /// <summary>
-    /// Loads plugins from an assembly on disk. Loading the same plugin again removes it (toggle).
+    /// Loads plugins from an assembly on disk, replacing loaded plugins with the same name.
     /// Not available in the browser, where hosts should add plugin instances with <see cref="AddPlugin"/>.
     /// </summary>
     [UnsupportedOSPlatform("browser")]
     [RequiresUnreferencedCode("Plugins are loaded by reflection.")]
-    public static bool LoadPlugin(string pluginPath, out bool added, IPatchLogger? logger = null)
+    public static Plugin[]? LoadPlugin(string pluginPath, IPatchLogger? logger = null)
     {
-        added = false;
         try
         {
             Assembly pluginAssembly = Assembly.LoadFile(pluginPath);
@@ -43,19 +42,19 @@ public abstract class Plugin
             if (pluginInstances.Length == 0)
             {
                 logger?.Warning($"{pluginPath} does not contain any LemonLoader plugins.");
-                return false;
+                return null;
             }
 
             foreach (Plugin pluginInstance in pluginInstances)
-                added |= TogglePlugin(pluginInstance);
+                AddPlugin(pluginInstance);
 
-            return true;
+            return pluginInstances;
         }
         catch (Exception ex)
         {
             logger?.Error($"Failed to load plugin from {pluginPath}", ex);
             System.Diagnostics.Debug.WriteLine(ex);
-            return false;
+            return null;
         }
     }
 
@@ -68,15 +67,10 @@ public abstract class Plugin
         LoadedPlugins.Add(plugin);
     }
 
-    /// <returns>true if the plugin was added, false if it was already loaded and got removed.</returns>
-    private static bool TogglePlugin(Plugin plugin)
-    {
-        if (LoadedPlugins.RemoveAll(p => p.Name == plugin.Name) > 0)
-            return false;
-
-        LoadedPlugins.Add(plugin);
-        return true;
-    }
+    /// <summary>
+    /// Removes a loaded plugin by name. Returns false if none was loaded with that name.
+    /// </summary>
+    public static bool RemovePlugin(string name) => LoadedPlugins.RemoveAll(p => p.Name == name) > 0;
 
     /// <summary>
     /// Name of the patch plugin, used for logging and identification

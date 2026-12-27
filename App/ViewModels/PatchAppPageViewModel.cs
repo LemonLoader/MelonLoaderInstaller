@@ -45,6 +45,12 @@ public class PatchAppPageViewModel : BindableObject
     /// </summary>
     public ObservableCollection<PermissionChoice> PermissionChoices { get; } = [];
 
+    /// <summary>
+    /// Plugins (custom patches) the next patch will run.
+    /// </summary>
+    public ObservableCollection<PluginItem> Plugins { get; } = [];
+    public string PluginsText => Plugin.Loaded.Count == 0 ? "None added" : $"{Plugin.Loaded.Count} added";
+
     public ICommand PatchTappedCommand { get; }
     public ICommand CustomPatchCommand { get; }
     public ICommand RestoreTappedCommand { get; }
@@ -83,23 +89,24 @@ public class PatchAppPageViewModel : BindableObject
     public string PermissionsText => Options.PermissionsDescription;
     public ICommand TogglePermissionsCommand { get; }
 
-    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(Options.IsDefault ? "" : " (customized)")}";
-    public string PatchButtonText => Options.IsDefault ? "Patch" : "Patch (custom options)";
+    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(HasCustomOptions ? " (customized)" : "")}";
+    public string PatchButtonText => HasCustomOptions ? "Patch (custom options)" : "Patch";
     public string MelonDataText => Options.MelonDataDescription;
     public string UnityDependenciesText => Options.UnityDependenciesDescription;
-    public bool HasCustomOptions => !Options.IsDefault;
+    public bool HasCustomOptions => !Options.IsDefault || Plugin.Loaded.Count > 0;
 
     public PatchAppPageViewModel()
     {
         PatchTappedCommand = new Command(async () => await DoPatch());
-        CustomPatchCommand = new Command(async () => await SelectCustomPatch());
+        CustomPatchCommand = new Command(async () => { await SelectCustomPatch(); RefreshPlugins(); });
         RestoreTappedCommand = new Command(async () => await RestoreUnpatchedAPK());
         ToggleAdvancedCommand = new Command(() => AdvancedExpanded = !AdvancedExpanded);
         ChooseMelonDataCommand = new Command(async () => await ChooseMelonData());
         ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
-        ResetOptionsCommand = new Command(() => SetOptions(PatchOptions.Default));
+        ResetOptionsCommand = new Command(() => { Plugin.ClearPlugins(); SetOptions(PatchOptions.Default); RefreshPlugins(); });
         TogglePermissionsCommand = new Command(() => PermissionsExpanded = !PermissionsExpanded);
 #if DEBUG
+        DebugHooks.RefreshPlugins = RefreshPlugins;
         DebugHooks.ExpandOptions = () => MainThread.BeginInvokeOnMainThread(() => AdvancedExpanded = PermissionsExpanded = true);
 #endif
 
@@ -124,6 +131,35 @@ public class PatchAppPageViewModel : BindableObject
             choice.IsSelected = Options.EffectivePermissions.Contains(choice.Permission.Id);
         _syncingPermissions = false;
     }
+
+    /// <summary>
+    /// Rebuilds the plugin list; call when the page appears (plugins are cleared when an APK file is picked).
+    /// </summary>
+    public void RefreshPlugins()
+    {
+        string package = CurrentAppData.PackageName;
+        Plugins.Clear();
+        foreach (Plugin plugin in Plugin.Loaded)
+        {
+            string detail = string.IsNullOrEmpty(package) || CurrentAppData.Source == UnityApplicationFinder.Source.None
+                ? $"For {string.Join(", ", plugin.CompatiblePackages)}"
+                : plugin.CompatiblePackages.Contains(package) ? "Applies to this game"
+                : $"Doesn't apply to this game (made for {string.Join(", ", plugin.CompatiblePackages)})";
+            Plugins.Add(new PluginItem(plugin.Name, detail, new Command(() =>
+            {
+                Plugin.RemovePlugin(plugin.Name);
+                AppLog.Info($"Removed plugin {plugin.Name}");
+                RefreshPlugins();
+            })));
+        }
+
+        OnPropertyChanged(nameof(PluginsText));
+        OnPropertyChanged(nameof(HasCustomOptions));
+        OnPropertyChanged(nameof(AdvancedHeader));
+        OnPropertyChanged(nameof(PatchButtonText));
+    }
+
+    public record PluginItem(string Name, string Detail, ICommand RemoveCommand);
 
     public class PermissionChoice(GamePermission permission) : BindableObject
     {
@@ -308,15 +344,15 @@ public class PatchAppPageViewModel : BindableObject
             return;
         }
 
-        bool loadResult = Plugin.LoadPlugin(result.FullPath, out bool added, AppLog.Logger);
-        if (!loadResult)
+        Plugin[]? loaded = Plugin.LoadPlugin(result.FullPath, AppLog.Logger);
+        if (loaded == null)
         {
             await PopupHelper.Toast("Selected file is not a valid LemonLoader plugin.");
             return;
         }
 
-        AppLog.Info($"{(added ? "Added" : "Removed")} plugin(s) from {result.FileName}. Loaded: {string.Join(", ", Plugin.Loaded.Select(p => p.Name))}");
-        await PopupHelper.Toast((added ? "Added " : "Removed ") + "selected plugin.");
+        AppLog.Info($"Added plugin(s) from {result.FileName}: {string.Join(", ", loaded.Select(p => p.Name))}");
+        await PopupHelper.Toast($"Added {string.Join(", ", loaded.Select(p => p.Name))}.");
     }
 
     private static async Task DoPatch()

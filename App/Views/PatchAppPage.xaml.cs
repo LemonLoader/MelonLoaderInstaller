@@ -26,6 +26,7 @@ public partial class PatchAppPage : ContentPage
         UnityApplicationFinder.Data data = PatchAppPageViewModel.CurrentAppData;
         AppDisplay.BindingContext = data;
         RestoreAPKButton.IsVisible = data.HasBackup;
+        ((PatchAppPageViewModel)BindingContext).RefreshPlugins();
 
         if (_lastWarnedPackage == data.PackageName || data.Source == UnityApplicationFinder.Source.None)
             return;
