@@ -340,7 +340,7 @@ public sealed class PatchSession
         try
         {
             using ZipArchive archive = ZipFile.OpenRead(apkPath);
-            return archive.GetEntry("assets/lemon_patch_date.txt") != null;
+            return (archive.GetEntry("assets/lemon_patch_date.txt") ?? archive.GetEntry("assets/melon_patch_date.txt")) != null;
         }
         catch (Exception ex)
         {

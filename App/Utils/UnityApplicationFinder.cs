@@ -140,7 +140,7 @@ namespace MelonLoader.Installer.App.Utils
             try
             {
                 using var zip = System.IO.Compression.ZipFile.OpenRead(apkPath);
-                return zip.GetEntry("assets/lemon_patch_date.txt") != null;
+                return (zip.GetEntry("assets/lemon_patch_date.txt") ?? zip.GetEntry("assets/melon_patch_date.txt")) != null;
             }
             catch (Exception)
             {
