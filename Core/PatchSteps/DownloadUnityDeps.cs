@@ -24,22 +24,42 @@ internal class DownloadUnityDeps : IPatchStep
             return false;
         }
 
-        string url = LemonDownloads.GetUnityDependencyUrl(patcher.Args.UnityVersion.Value);
-        // The China repo serves a bare libunity.so; UnityDependencyPackage reads either
-        string destination = Path.Combine(patcher.Args.TempDirectory, url.EndsWith(".zip", StringComparison.Ordinal) ? "unity_download.zip" : "unity_download.so");
+        var sources = await UnityDependencySources.ResolveAsync(patcher.Http, patcher.Args.UnityVersion.Value, patcher.Logger, cancellationToken: cancellationToken).ConfigureAwait(false);
+        string? destination = null;
 
-        try
+        for (int i = 0; i < sources.Count; i++)
         {
-            patcher.Logger.Info($"Downloading libunity.so for Unity {patcher.Args.UnityVersion.Value}");
-            patcher.Info.CreatedFiles.Add(destination);
-            await LemonDownloads.DownloadFileAsync(patcher.Http, url, destination, patcher.Logger, cancellationToken).ConfigureAwait(false);
+            UnityDependencySource source = sources[i];
+            bool last = i == sources.Count - 1;
+            // The China repo serves a bare libunity.so; UnityDependencyPackage reads either
+            string path = Path.Combine(patcher.Args.TempDirectory, source.Url.EndsWith(".zip", StringComparison.Ordinal) ? "unity_download.zip" : "unity_download.so");
+
+            try
+            {
+                patcher.Logger.Info($"Downloading libunity.so for Unity {patcher.Args.UnityVersion.Value} from {source.Description}");
+                if (source.Note != null)
+                    patcher.Logger.Warning(source.Note);
+
+                if (!patcher.Info.CreatedFiles.Contains(path))
+                    patcher.Info.CreatedFiles.Add(path);
+                await LemonDownloads.DownloadFileAsync(patcher.Http, source.Url, path, patcher.Logger, cancellationToken).ConfigureAwait(false);
+                destination = path;
+                break;
+            }
+            catch (Exception ex) when (!last && (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
+            {
+                patcher.Logger.Info($"Not available from {source.Description} ({ex.Message}), trying the next source");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                patcher.Logger.Error($"Failed to download Unity dependencies from {source.Url}. If this Unity version is not published there, " +
+                    "generate the dependencies yourself and pick them under Advanced options > Unity dependencies.", ex);
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            patcher.Logger.Error($"Failed to download Unity dependencies from {url}. If this Unity version is not published there, " +
-                "generate the dependencies yourself and pick them under Advanced options > Unity dependencies.", ex);
+
+        if (destination == null)
             return false;
-        }
 
         patcher.Info.UnityDependenciesFile = destination;
         return true;
