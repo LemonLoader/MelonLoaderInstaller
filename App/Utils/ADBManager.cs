@@ -409,48 +409,74 @@ internal static class ADBManager
             Client.ExecuteRemoteCommand($"rm {ListingToolDevicePath}", device);
         }
 
-        if (receiver.Listings.Count <= 0 || receiver.Listings[0] == LISTING_TOOL_DNS || receiver.Listings[0] != LISTING_TOOL_SPLIT)
+        List<string> lines = receiver.Listings;
+        if (lines.Contains(LISTING_TOOL_DNS))
         {
-            AppLog.Warning($"App listing tool returned no usable output: {string.Join(" | ", receiver.Listings.Take(3))}");
+            AppLog.Warning("App listing tool: device is not arm64");
             return [];
         }
 
+        // stderr is mixed into the output, so anything that isn't part of an entry gets logged
         List<UnityApplicationFinder.Data> datas = [];
-        for (int i = 0; i < receiver.Listings.Count; i++)
+        List<string> noise = [];
+        int i = 0;
+        while (i < lines.Count)
         {
-            if (receiver.Listings[i] != LISTING_TOOL_SPLIT)
+            if (lines[i] != LISTING_TOOL_SPLIT)
+            {
+                if (!string.IsNullOrWhiteSpace(lines[i]))
+                    noise.Add(lines[i]);
+                i++;
                 continue;
-
-            try
-            {
-                string appName = receiver.Listings[++i];
-                string packageName = receiver.Listings[++i];
-
-                UnityApplicationFinder.Status status = Enum.Parse<UnityApplicationFinder.Status>(receiver.Listings[++i], true);
-                if (packageName.IsBad())
-                    status = UnityApplicationFinder.Status.Unsupported;
-
-                byte[] iconData = Convert.FromBase64String(receiver.Listings[++i]);
-
-                i++; // rest are apk paths
-                List<string> apkPaths = [];
-                while (i < receiver.Listings.Count && receiver.Listings[i] != LISTING_TOOL_SPLIT)
-                {
-                    apkPaths.Add(receiver.Listings[i]);
-                    i++;
-                }
-
-                apkPaths.Reverse(); // apparently the java code causes a flipped list of apks; i presume i just misunderstood the api
-
-                datas.Add(new(appName, packageName, status, UnityApplicationFinder.Source.ADB, [.. apkPaths], iconData));
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or ArgumentOutOfRangeException)
-            {
-                AppLog.Warning($"Skipping malformed app listing entry near line {i}: {ex.Message}");
             }
 
-            i--; // go back so the next split marker is seen
+            if (i + 4 >= lines.Count)
+            {
+                noise.AddRange(lines.Skip(i));
+                break;
+            }
+
+            string appName = lines[i + 1];
+            string packageName = lines[i + 2];
+            string statusLine = lines[i + 3];
+            string iconLine = lines[i + 4];
+            i += 5;
+
+            List<string> apkPaths = [];
+            while (i < lines.Count && lines[i] != LISTING_TOOL_SPLIT)
+            {
+                if (lines[i].StartsWith('/'))
+                    apkPaths.Add(lines[i]);
+                else if (!string.IsNullOrWhiteSpace(lines[i]))
+                    noise.Add(lines[i]);
+                i++;
+            }
+
+            if (!Enum.TryParse(statusLine, true, out UnityApplicationFinder.Status status) || apkPaths.Count == 0)
+            {
+                AppLog.Warning($"Skipping malformed app listing entry for [ {packageName} ]");
+                continue;
+            }
+
+            if (packageName.IsBad())
+                status = UnityApplicationFinder.Status.Unsupported;
+
+            byte[]? iconData = null;
+            if (iconLine.Length > 0)
+            {
+                try { iconData = Convert.FromBase64String(iconLine); }
+                catch (FormatException) { AppLog.Warning($"Bad icon data for [ {packageName} ]"); }
+            }
+
+            apkPaths.Reverse(); // base apk comes last from the tool
+
+            datas.Add(new(appName, packageName, status, UnityApplicationFinder.Source.ADB, [.. apkPaths], iconData));
         }
+
+        if (noise.Count > 0)
+            AppLog.Warning($"App listing tool output:\n{string.Join("\n", noise.Take(40))}");
+        if (datas.Count == 0)
+            AppLog.Warning($"App listing tool found no Unity apps ({lines.Count} lines of output)");
 
         return datas;
     }
