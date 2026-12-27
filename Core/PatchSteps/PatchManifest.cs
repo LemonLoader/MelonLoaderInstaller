@@ -61,16 +61,17 @@ internal class PatchManifest : SyncPatchStep
         AxmlElement manifest = AxmlLoader.LoadDocument(memoryStream);
         AddStandardPermissions(manifest);
         AddApplicationFlags(manifest);
+        if (!_patcher!.Args.IsSplit)
+            RemoveSplitRequirements(manifest);
 
         _logger?.Debug($"Writing modified manifest to [ {Path.GetFileName(apkPath)} ]");
 
         using MemoryStream saveStream = new();
         AxmlSaver.SaveDocument(saveStream, manifest);
         saveStream.Position = 0;
-        manifestStream.Position = 0;
+        manifestStream.SetLength(0);
 
         saveStream.CopyTo(manifestStream);
-
     }
 
     private void AddStandardPermissions(AxmlElement manifest)
@@ -121,6 +122,21 @@ internal class PatchManifest : SyncPatchStep
             else
             {
                 appElement.Attributes.Add(new("extractNativeLibs", AndroidNamespaceUri, ExtractNativeLibsAttributeResourceId, true));
+            }
+        }
+    }
+
+    // Merged APKs can still declare required splits, which makes Android refuse to install them
+    private void RemoveSplitRequirements(AxmlElement manifest)
+    {
+        string[] names = ["requiredSplitTypes", "splitTypes", "isSplitRequired"];
+
+        foreach (AxmlElement element in manifest.Children.Where(child => child.Name == "application").Prepend(manifest))
+        {
+            foreach (AxmlAttribute attribute in element.Attributes.Where(a => a.Namespace == AndroidNamespaceUri && names.Contains(a.Name)).ToList())
+            {
+                _logger!.Debug($"Removing {attribute.Name} from {element.Name}");
+                element.Attributes.Remove(attribute);
             }
         }
     }
