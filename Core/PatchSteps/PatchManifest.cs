@@ -19,17 +19,9 @@ internal class PatchManifest : SyncPatchStep
     private const int DebuggableAttributeResourceId = 16842767;
     private const int LegacyStorageAttributeResourceId = 16844291;
     private const int ExtractNativeLibsAttributeResourceId = 16844010;
+    private const int RequiredAttributeResourceId = 16843406;
     private const int PageSizeCompatAttributeResourceId = 16844459;
     private const int PageSizeCompatEnabled = 32;
-
-    private static readonly string[] StandardPermissions =
-    [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.MANAGE_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO", /* used for voice chat in some mods; requires the user to allow it via a prompt */
-        "android.permission.INTERNET"
-    ];
 
     private Patcher? _patcher;
     private IPatchLogger? _logger;
@@ -59,7 +51,7 @@ internal class PatchManifest : SyncPatchStep
         memoryStream.Position = 0;
 
         AxmlElement manifest = AxmlLoader.LoadDocument(memoryStream);
-        AddStandardPermissions(manifest);
+        AddPermissions(manifest);
         AddApplicationFlags(manifest);
         if (!_patcher!.Args.IsSplit)
             RemoveSplitRequirements(manifest);
@@ -74,18 +66,36 @@ internal class PatchManifest : SyncPatchStep
         saveStream.CopyTo(manifestStream);
     }
 
-    private void AddStandardPermissions(AxmlElement manifest)
+    private void AddPermissions(AxmlElement manifest)
     {
-        HashSet<string> existingPermissions = GetExistingChildren(manifest, "uses-permission");
+        List<GamePermission> chosen = GamePermissions.Optional.Where(p => _patcher!.Args.Permissions.Contains(p.Id)).ToList();
+        foreach (string unknown in _patcher!.Args.Permissions.Where(id => GamePermissions.Find(id) == null))
+            _logger!.Warning($"Unknown permission option '{unknown}', ignored");
 
-        foreach (string permission in StandardPermissions)
+        HashSet<string> existingPermissions = GetExistingChildren(manifest, "uses-permission");
+        foreach (string permission in GamePermissions.Required.Concat(chosen.SelectMany(p => p.Permissions)).Distinct())
         {
-            if (existingPermissions.Contains(permission)) { continue; } // Do not add existing permissions
+            if (!existingPermissions.Add(permission))
+                continue;
 
             _logger!.Debug($"Adding permission {permission}");
             AxmlElement permElement = new("uses-permission");
             AddNameAttribute(permElement, permission);
             manifest.Children.Add(permElement);
+        }
+
+        HashSet<string> existingFeatures = GetExistingChildren(manifest, "uses-feature");
+        foreach (string feature in chosen.SelectMany(p => p.Features ?? []).Distinct())
+        {
+            if (!existingFeatures.Add(feature))
+                continue;
+
+            // Not required, so the game still installs on devices without the feature
+            _logger!.Debug($"Adding optional feature {feature}");
+            AxmlElement featureElement = new("uses-feature");
+            AddNameAttribute(featureElement, feature);
+            featureElement.Attributes.Add(new("required", AndroidNamespaceUri, RequiredAttributeResourceId, false));
+            manifest.Children.Add(featureElement);
         }
     }
 

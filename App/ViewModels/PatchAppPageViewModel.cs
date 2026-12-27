@@ -1,5 +1,6 @@
 using MelonLoader.Installer.Core;
 using MelonLoader.Installer.Core.Inputs;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 
 namespace MelonLoader.Installer.App.ViewModels;
@@ -36,6 +37,13 @@ public class PatchAppPageViewModel : BindableObject
     private static bool _nightlyWarningShown;
 
     private bool _advancedExpanded;
+    private bool _permissionsExpanded;
+    private bool _syncingPermissions;
+
+    /// <summary>
+    /// One checkbox per optional game permission.
+    /// </summary>
+    public ObservableCollection<PermissionChoice> PermissionChoices { get; } = [];
 
     public ICommand PatchTappedCommand { get; }
     public ICommand CustomPatchCommand { get; }
@@ -58,6 +66,23 @@ public class PatchAppPageViewModel : BindableObject
         }
     }
 
+    public bool PermissionsExpanded
+    {
+        get => _permissionsExpanded;
+        set
+        {
+            if (_permissionsExpanded == value)
+                return;
+            _permissionsExpanded = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PermissionsChevron));
+        }
+    }
+
+    public string PermissionsChevron => PermissionsExpanded ? "▴" : "▾";
+    public string PermissionsText => Options.PermissionsDescription;
+    public ICommand TogglePermissionsCommand { get; }
+
     public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(Options.IsDefault ? "" : " (customized)")}";
     public string PatchButtonText => Options.IsDefault ? "Patch" : "Patch (custom options)";
     public string MelonDataText => Options.MelonDataDescription;
@@ -73,6 +98,49 @@ public class PatchAppPageViewModel : BindableObject
         ChooseMelonDataCommand = new Command(async () => await ChooseMelonData());
         ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
         ResetOptionsCommand = new Command(() => SetOptions(PatchOptions.Default));
+        TogglePermissionsCommand = new Command(() => PermissionsExpanded = !PermissionsExpanded);
+
+        foreach (GamePermission permission in GamePermissions.Optional)
+        {
+            PermissionChoice choice = new(permission);
+            choice.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PermissionChoice.IsSelected) && !_syncingPermissions)
+                    SetOptions(Options with { Permissions = PermissionChoices.Where(c => c.IsSelected).Select(c => c.Permission.Id).ToHashSet() });
+            };
+            PermissionChoices.Add(choice);
+        }
+
+        SyncPermissionChoices();
+    }
+
+    private void SyncPermissionChoices()
+    {
+        _syncingPermissions = true;
+        foreach (PermissionChoice choice in PermissionChoices)
+            choice.IsSelected = Options.EffectivePermissions.Contains(choice.Permission.Id);
+        _syncingPermissions = false;
+    }
+
+    public class PermissionChoice(GamePermission permission) : BindableObject
+    {
+        private bool _isSelected;
+
+        public GamePermission Permission { get; } = permission;
+        public string Name => Permission.Name;
+        public string Description => Permission.Runtime ? $"{Permission.Description} The game or mod still has to ask for it." : Permission.Description;
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value)
+                    return;
+                _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
     }
 
     private void SetOptions(PatchOptions options)
@@ -84,6 +152,8 @@ public class PatchAppPageViewModel : BindableObject
         OnPropertyChanged(nameof(MelonDataText));
         OnPropertyChanged(nameof(UnityDependenciesText));
         OnPropertyChanged(nameof(HasCustomOptions));
+        OnPropertyChanged(nameof(PermissionsText));
+        SyncPermissionChoices();
     }
 
     /// <summary>

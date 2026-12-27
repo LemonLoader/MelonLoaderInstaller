@@ -9,11 +9,27 @@ namespace MelonLoader.Installer.App.Services;
 /// <param name="MelonBuild">A specific release or nightly; null means the latest release.</param>
 /// <param name="MelonDataFile">A local melon_data zip; takes precedence over <paramref name="MelonBuild"/>.</param>
 /// <param name="UnityDependenciesFile">A local zip or libunity.so; null downloads them for the game's Unity version.</param>
-public sealed record PatchOptions(MelonDataBuild? MelonBuild = null, string? MelonDataFile = null, string? UnityDependenciesFile = null)
+/// <param name="Permissions">Ids of <see cref="GamePermissions.Optional"/> to add; null means the defaults.</param>
+public sealed record PatchOptions(MelonDataBuild? MelonBuild = null, string? MelonDataFile = null, string? UnityDependenciesFile = null,
+    IReadOnlySet<string>? Permissions = null)
 {
     public static PatchOptions Default { get; } = new();
 
-    public bool IsDefault => MelonBuild == null && MelonDataFile == null && UnityDependenciesFile == null;
+    public IReadOnlySet<string> EffectivePermissions => Permissions ?? GamePermissions.DefaultIds;
+
+    public bool PermissionsAreDefault => EffectivePermissions.SetEquals(GamePermissions.DefaultIds);
+
+    public bool IsDefault => MelonBuild == null && MelonDataFile == null && UnityDependenciesFile == null && PermissionsAreDefault;
+
+    public string PermissionsDescription
+    {
+        get
+        {
+            string[] names = GamePermissions.Optional.Where(p => EffectivePermissions.Contains(p.Id)).Select(p => p.Name).ToArray();
+            string list = string.Join(", ", ["Storage", "Internet", .. names]);
+            return PermissionsAreDefault ? $"{list} (default)" : list;
+        }
+    }
 
     public string MelonDataDescription =>
         MelonDataFile != null ? $"Local file: {Path.GetFileName(MelonDataFile)}" : MelonBuild?.DisplayName ?? "Latest release";

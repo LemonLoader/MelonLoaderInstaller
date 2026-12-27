@@ -21,7 +21,7 @@ Debug builds can be driven without tapping through the UI. Replies go to `Logs/i
 - Android: `tools/lemon-debug.sh <serial> <command>`, for example `tools/lemon-debug.sh localhost:5557 patch com.some.game`
 - Windows: `MelonLoader.Installer.App.exe --lemon "device <serial>" --lemon "wait 15" --lemon "patch com.some.game"`
 
-Commands: `state`, `apps`, `tab <apps|permissions|patcher|devices>`, `select <pkg>`, `patch <pkg> [melon=<latest|nightly|tag|path>] [deps=<path>]`, `options [melon=...] [deps=...]|reset` (sets the Patcher page's advanced options, also used by `patchfile`), `restore <pkg>`, `patchfile <apk>`, `refresh`, and on Windows `devices` and `device <serial>`.
+Commands: `state`, `apps`, `tab <apps|permissions|patcher|devices>`, `select <pkg>`, `patch <pkg> [melon=<latest|nightly|tag|path>] [deps=<path>]`, `options [melon=...] [deps=...] [perms=default|none|id,id]|reset` (sets the Patcher page's advanced options, also used by `patchfile`), `restore <pkg>`, `patchfile <apk>`, `refresh`, and on Windows `devices` and `device <serial>`.
 The main controls also have AutomationIds (for example `PatchButton` or `GrantAllFilesAccess`), which appear as resource-ids in `uiautomator dump`.
 
 A standalone debug APK (no Visual Studio deployment needed) is built with `dotnet build App -f net10.0-android -p:EmbedAssembliesIntoApk=true`.
@@ -35,6 +35,7 @@ On Meta Quest (Horizon OS), a patched app shows Meta's "Unofficial App" warning 
 The Patcher page's **Advanced options** (collapsed by default) choose where a patch gets its files from:
 - **MelonLoader version:** the latest release (default), a specific release, a nightly, or a local `melon_data` zip. Nightlies are the `melon_data` artifacts of the MelonLoader repo's GitHub Actions builds, downloaded through [nightly.link](https://nightly.link) because GitHub requires a login to download artifacts. Builds from pull requests made in forks are not listed.
 - **Unity dependencies:** downloaded for the game's Unity version (default), or a local file, for Unity versions that aren't published.
+- **Game permissions:** extra permissions mods may need: microphone (on by default, for voice chat), local network discovery, vibration, Bluetooth, camera, Quest hand tracking, and Quest eye & face tracking. Storage and internet are always added, since MelonLoader needs them. Permissions the game already declares are never removed or duplicated. The list is `GamePermissions` in Core.
 
 Local files can have their content anywhere inside the zip, including in a nested zip (see `Core/Inputs`). The options stay set until the app is closed or **Reset to defaults** is tapped.
 

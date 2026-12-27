@@ -20,7 +20,7 @@ public static class DebugCommands
           select <package>      select an app and open the Patcher tab
           patch <package> [melon=<latest|nightly|tag|path>] [deps=<path>]
                                 without options, uses the Patcher page's advanced options
-          options [melon=...] [deps=...]|reset   set the Patcher page's advanced options
+          options [melon=...] [deps=...] [perms=default|none|id,id]|reset   set the Patcher page's advanced options
           restore <package>
           patchfile <apkPath>   patch a local APK file
           devices               (Windows) list ADB devices
@@ -43,6 +43,23 @@ public static class DebugCommands
 
             if (key == "deps")
                 options = options with { UnityDependenciesFile = value };
+            else if (key == "perms")
+            {
+                // perms=default, perms=none, or perms=microphone,bluetooth,...
+                HashSet<string> ids = value switch
+                {
+                    "default" => [.. MelonLoader.Installer.Core.GamePermissions.DefaultIds],
+                    "none" => [],
+                    _ => value.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(),
+                };
+                string[] unknown = ids.Where(id => MelonLoader.Installer.Core.GamePermissions.Find(id) == null).ToArray();
+                if (unknown.Length > 0)
+                {
+                    Reply($"unknown permission(s) {string.Join(", ", unknown)}. Known: {string.Join(", ", MelonLoader.Installer.Core.GamePermissions.Optional.Select(p => p.Id))}");
+                    return null;
+                }
+                options = options with { Permissions = ids };
+            }
             else if (key == "melon")
             {
                 if (value == "latest")
@@ -155,7 +172,7 @@ public static class DebugCommands
                 if (newOptions != null)
                 {
                     PatchAppPageViewModel.Options = arg.Trim() == "reset" ? PatchOptions.Default : newOptions;
-                    Reply($"options: MelonLoader = {PatchAppPageViewModel.Options.MelonDataDescription}; Unity dependencies = {PatchAppPageViewModel.Options.UnityDependenciesDescription}");
+                    Reply($"options: MelonLoader = {PatchAppPageViewModel.Options.MelonDataDescription}; Unity dependencies = {PatchAppPageViewModel.Options.UnityDependenciesDescription}; permissions = {PatchAppPageViewModel.Options.PermissionsDescription}");
                 }
                 break;
 
