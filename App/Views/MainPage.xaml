@@ -55,38 +55,43 @@
             </CollectionView.Header>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="utils:UnityApplicationFinder+Data">
-                    <Border Style="{StaticResource Card}"
-                            AutomationId="{Binding PackageName, Mode=OneTime}">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding BindingContext.ItemTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
-                                                  CommandParameter="{Binding}" />
-                        </Border.GestureRecognizers>
-                        <Grid RowDefinitions="Auto,Auto"
-                              ColumnDefinitions="100,*">
-                            <Image Grid.RowSpan="2"
-                                   Source="{Binding RawIconData, Mode=OneTime, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                   Aspect="AspectFill"
-                                   HeightRequest="60"
-                                   WidthRequest="60" />
+                    <!-- WinUI ignores the margin of an item template's root, so the spacing is padding here -->
+                    <ContentView Padding="20,0,20,10">
+                        <Border Style="{StaticResource Card}"
+                                Margin="0"
+                                AutomationId="{Binding PackageName, Mode=OneTime}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding BindingContext.ItemTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                                                      CommandParameter="{Binding}" />
+                            </Border.GestureRecognizers>
+                            <Grid RowDefinitions="Auto,Auto"
+                                  ColumnDefinitions="100,*">
+                                <Image Grid.RowSpan="2"
+                                       Source="{Binding RawIconData, Mode=OneTime, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                                       Aspect="AspectFill"
+                                       HeightRequest="60"
+                                       WidthRequest="60" />
 
-                            <!-- Two labels, not spans: truncated spans crash MauiTextView on Android (#16) -->
-                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                <Label Text="{Binding AppName, Mode=OneTime}"
-                                       TextColor="{StaticResource Light}"
-                                       FontAttributes="Bold"
+                                <!-- Two labels, not spans: truncated spans crash MauiTextView on Android (#16) -->
+                                <FlexLayout Grid.Column="1" Direction="Row" AlignItems="Start">
+                                    <Label Text="{Binding AppName, Mode=OneTime}"
+                                           FlexLayout.Shrink="1"
+                                           TextColor="{StaticResource Light}"
+                                           FontAttributes="Bold"
+                                           LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding StatusString, Mode=OneTime}"
+                                           FlexLayout.Shrink="0"
+                                           TextColor="{StaticResource ExtraLight}" />
+                                </FlexLayout>
+
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding PackageName, Mode=OneTime}"
+                                       FontAttributes="Italic"
                                        LineBreakMode="TailTruncation" />
-                                <Label Grid.Column="1"
-                                       Text="{Binding StatusString, Mode=OneTime}"
-                                       TextColor="{StaticResource ExtraLight}" />
                             </Grid>
-
-                            <Label Grid.Row="1"
-                                   Grid.Column="1"
-                                   Text="{Binding PackageName, Mode=OneTime}"
-                                   FontAttributes="Italic"
-                                   LineBreakMode="TailTruncation" />
-                        </Grid>
-                    </Border>
+                        </Border>
+                    </ContentView>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
