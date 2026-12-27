@@ -120,9 +120,10 @@ internal static class ADBManager
 
     private static DeviceData RequireDevice() => _deviceData ?? throw new InvalidOperationException("No ADB device selected. Pick one in the ADB Devices tab.");
 
-    public static async Task InstallAPKs(string[] apks, CancellationToken cancellationToken = default)
+    public static async Task InstallAPKs(string[] apks, bool replace = false, CancellationToken cancellationToken = default)
     {
         DeviceData device = RequireDevice();
+        string[] arguments = replace ? ["-r"] : [];
 
         string baseApk = apks.FirstOrDefault(a => Path.GetFileName(a) == "base.apk") ?? apks[0];
         string[] splits = apks.Where(a => a != baseApk).ToArray();
@@ -135,13 +136,13 @@ internal static class ADBManager
 
             if (splits.Length == 0)
             {
-                await Client.InstallAsync(device, baseStream, cancellationToken: cancellationToken);
+                await Client.InstallAsync(device, baseStream, null, cancellationToken, arguments);
                 return;
             }
 
             FileStream[] splitStreams = splits.Select(File.OpenRead).ToArray();
             streams.AddRange(splitStreams);
-            await Client.InstallMultipleAsync(device, baseStream, splitStreams, cancellationToken: cancellationToken);
+            await Client.InstallMultipleAsync(device, baseStream, splitStreams, null, cancellationToken, arguments);
         }
         finally
         {

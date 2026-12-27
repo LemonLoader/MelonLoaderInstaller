@@ -40,7 +40,11 @@ The Patcher page's **Advanced options** (collapsed by default) choose where a pa
 Local files can have their content anywhere inside the zip, including in a nested zip (see `Core/Inputs`). The options stay set until the app is closed or **Reset to defaults** is tapped.
 
 ## Game data during patching
-Patching reinstalls the game (the patched APK has a different signature), and Android deletes `Android/obb/<package>` and `Android/data/<package>` on uninstall.
+The first patch reinstalls the game (the patched APK has a different signature than the store copy), and Android deletes `Android/obb/<package>` and `Android/data/<package>` on uninstall.
+
+Each game's signing key is saved in the installer's private app data (`signing_keys/<package>.pem`) and reused for later patches of that game, including patched APK files. When the installed copy is already signed with that key, repatching installs as an update: no uninstall, and the game's data and OBBs stay where they are. The keys are private on purpose (anyone with one could sign an update that takes over the game's data), so they're lost if the installer is uninstalled; the next patch then makes a new key and reinstalls the game again.
+
+When the game has to be reinstalled:
 - **On Android (no PC):** OBBs are moved to `MelonLoader.Installer.App/obb_backup` before the uninstall and moved back afterwards. This works because apps allowed to install packages get read/write access to every app's `Android/obb` on Android 11+. If a patch fails with the game still installed, they're put back right away; otherwise they stay in the backup folder until the next successful patch or restore. `Android/data` gets no such exception, so save data there can't be preserved from the device.
 - **Over ADB (Windows):** `Android/data` is pulled to the PC and OBBs are moved aside on the device.
 

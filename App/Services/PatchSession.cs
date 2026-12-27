@@ -26,6 +26,14 @@ public sealed class PatchSession
     private readonly string _unityDepsPath;
     private readonly string _dataBackupPath;
 
+    private string? _signingKeyId;
+    private SigningKey? _storedKey;
+
+    /// <summary>
+    /// The installed copy is signed with the stored key, so the patched app installs over it and keeps its data.
+    /// </summary>
+    private bool _updateInPlace;
+
     /// <summary>
     /// Short description of the current phase, for the UI.
     /// </summary>
@@ -52,8 +60,12 @@ public sealed class PatchSession
 
     public async Task<PatchOutcome> PatchAsync(PatchOptions options, CancellationToken cancellationToken = default)
     {
+        LoadSigningKey();
+        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+            CheckUpdateInPlace(_data.APKPaths.First());
+
         // Checked before any work, so restarting doesn't throw away a download or a half-finished patch
-        if (_data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
+        if (!_updateInPlace && _data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
         {
             _logger.Warning("OBB files aren't reachable yet: the install permission was granted after the installer started");
             bool restart = await PopupHelper.TwoAnswerQuestion(
@@ -94,6 +106,8 @@ public sealed class PatchSession
                 _logger.Info($"Copying [ {Path.GetFileName(apk)} ]");
                 await ADBManager.PullFileToPath(apk, LocalApkPath(apk), cancellationToken);
             }
+
+            CheckUpdateInPlace(LocalApkPath(_data.APKPaths.First()));
         }
 
         Phase("Detecting Unity version");
@@ -104,7 +118,8 @@ public sealed class PatchSession
 
         BackupApks();
 
-        await BackupAppData();
+        if (!_updateInPlace)
+            await BackupAppData();
 
         Phase("Patching");
         bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, cancellationToken);
@@ -118,13 +133,18 @@ public sealed class PatchSession
 
         Phase("Installing patched app");
         APKInstaller installer = new(_data, _logger);
-        if (!await installer.ReinstallAsync(_apkOutputPath, cancellationToken))
+        if (!await installer.ReinstallAsync(_apkOutputPath, _updateInPlace, cancellationToken))
         {
+            if (_updateInPlace)
+                return PatchOutcome.Failed("The app was patched but couldn't be installed. The installed copy wasn't changed. Check the log for details.");
+
             await RecoverObbsAfterFailure();
             return PatchOutcome.Failed("The app was patched but couldn't be installed. Check the log for details; the original APKs are backed up and can be restored.");
         }
 
-        await RestoreAppData();
+        // An in-place update leaves the data alone; only put back OBBs a failed earlier patch may have left in the backup.
+        if (!_updateInPlace || _data.Source == UnityApplicationFinder.Source.PackageManager)
+            await RestoreAppData();
 
         // The patched APKs are installed now; don't leave possibly gigabytes of copies behind.
         TryDeleteDirectory(_apkOutputPath);
@@ -146,7 +166,7 @@ public sealed class PatchSession
 
         Phase("Installing original app");
         APKInstaller installer = new(_data, _logger);
-        if (!await installer.ReinstallAsync(backupDir, cancellationToken))
+        if (!await installer.ReinstallAsync(backupDir, cancellationToken: cancellationToken))
         {
             await RecoverObbsAfterFailure();
             return PatchOutcome.Failed("Unable to restore the app. Check the log for details.");
@@ -155,6 +175,75 @@ public sealed class PatchSession
         await RestoreAppData();
 
         return new PatchOutcome(true, "Successfully restored the app.");
+    }
+
+    private void LoadSigningKey()
+    {
+        _signingKeyId = _data.Source == UnityApplicationFinder.Source.File ? ReadPackageName(_data.APKPaths.First()) : _data.PackageName;
+        if (string.IsNullOrEmpty(_signingKeyId))
+            return;
+
+        _storedKey = SigningKeyStore.Load(_signingKeyId);
+        _logger.Info(_storedKey == null
+            ? "No saved signing key for this app, a new one will be made"
+            : "Using this app's saved signing key");
+    }
+
+    private string? ReadPackageName(string apkPath)
+    {
+        try
+        {
+            using ZipArchive archive = ZipFile.OpenRead(apkPath);
+            ZipArchiveEntry entry = archive.GetEntry("AndroidManifest.xml") ?? throw new InvalidDataException("No AndroidManifest.xml");
+            using MemoryStream manifest = new();
+            using (Stream stream = entry.Open())
+                stream.CopyTo(manifest);
+            manifest.Position = 0;
+            return AndroidManifest.Load(manifest).PackageName;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Couldn't read the package name, the APK will be signed with a new key: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void CheckUpdateInPlace(string installedBaseApk)
+    {
+        if (_storedKey == null)
+            return;
+
+        try
+        {
+            _updateInPlace = _storedKey.Signed(installedBaseApk);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _logger.Warning($"Couldn't read the installed copy's signature: {ex.Message}");
+            _updateInPlace = false;
+        }
+
+        if (_updateInPlace)
+            _logger.Info("The installed copy is signed with the same key: updating in place, game data is kept");
+        else
+            _logger.Info("The installed copy is signed with a different key, so it has to be reinstalled");
+    }
+
+    private void SaveSigningKey(SigningKey? key)
+    {
+        if (_storedKey != null || key == null || string.IsNullOrEmpty(_signingKeyId))
+            return;
+
+        try
+        {
+            SigningKeyStore.Save(_signingKeyId, key);
+            _storedKey = key;
+            _logger.Debug("Saved the signing key for future patches");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _logger.Warning($"Couldn't save the signing key; the next patch will need a reinstall: {ex.Message}");
+        }
     }
 
     private string LocalApkPath(string deviceApkPath) => Path.Combine(_apkOutputPath, Path.GetFileName(deviceApkPath));
@@ -275,12 +364,17 @@ public sealed class PatchSession
             unityVersion, _data.PackageName, _data.APKPaths.Length > 1)
         {
             Permissions = permissions,
+            SigningKeyPem = _storedKey?.Pem,
         };
 
         Patcher patcher = new(arguments, _logger);
         patcher.StepStarted += progress => PhaseChanged?.Invoke($"Patching ({progress.StepIndex + 1}/{progress.StepCount}): {progress.StepName}");
 
-        return await patcher.RunAsync(cancellationToken);
+        if (!await patcher.RunAsync(cancellationToken))
+            return false;
+
+        SaveSigningKey(patcher.Info.SigningKey);
+        return true;
     }
 
     private PatchOutcome SavePatchedFile()

@@ -9,8 +9,7 @@ using MelonLoader.Installer.App.Platforms.Android;
 namespace MelonLoader.Installer.App.Utils;
 
 /// <summary>
-/// Replaces an installed app with the APKs in a directory: uninstalls the existing copy (its signature differs from
-/// the patched one) and installs the new APKs. Uses PackageInstaller on Android and ADB on Windows.
+/// Replaces an installed app with the APKs in a directory. Uses PackageInstaller on Android and ADB on Windows.
 /// </summary>
 public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger logger)
 {
@@ -25,7 +24,11 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
     private readonly UnityApplicationFinder.Data _data = data;
     private readonly IPatchLogger _logger = logger;
 
-    public async Task<bool> ReinstallAsync(string apkDirectory, CancellationToken cancellationToken = default)
+    /// <param name="asUpdate">
+    /// Install over the existing copy, keeping its data; only works when both are signed with the same key. Otherwise
+    /// the existing copy is uninstalled first.
+    /// </param>
+    public async Task<bool> ReinstallAsync(string apkDirectory, bool asUpdate = false, CancellationToken cancellationToken = default)
     {
         string[] apks = Directory.GetFiles(apkDirectory, "*.apk");
         if (apks.Length == 0)
@@ -36,10 +39,10 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
 
         _logger.Debug($"Installing {apks.Length} APK(s): {string.Join(", ", apks.Select(Path.GetFileName))}");
 
-        if (!await UninstallAsync(cancellationToken))
+        if (!asUpdate && !await UninstallAsync(cancellationToken))
             return false;
 
-        return await InstallAsync(apks, cancellationToken);
+        return await InstallAsync(apks, asUpdate, cancellationToken);
     }
 
 #if ANDROID
@@ -84,7 +87,7 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         return true;
     }
 
-    private async Task<bool> InstallAsync(string[] apks, CancellationToken cancellationToken)
+    private async Task<bool> InstallAsync(string[] apks, bool asUpdate, CancellationToken cancellationToken)
     {
         for (int attempt = 1; ; attempt++)
         {
@@ -205,14 +208,14 @@ public sealed class APKInstaller(UnityApplicationFinder.Data data, IPatchLogger 
         return true;
     }
 
-    private async Task<bool> InstallAsync(string[] apks, CancellationToken cancellationToken)
+    private async Task<bool> InstallAsync(string[] apks, bool asUpdate, CancellationToken cancellationToken)
     {
         for (int attempt = 1; ; attempt++)
         {
             _logger.Info("Installing over ADB, please wait");
             try
             {
-                await ADBManager.InstallAPKs(apks, cancellationToken);
+                await ADBManager.InstallAPKs(apks, asUpdate, cancellationToken);
                 _logger.Info("Install successful");
                 return true;
             }
