@@ -1,17 +1,10 @@
-using System;
 using System.IO;
-using System.IO.Compression;
-using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal partial class InstallDexFiles : SyncPatchStep
+internal class InstallDexFiles : SyncPatchStep
 {
     public override string Name => "Install dex files";
-
-    [GeneratedRegex(@"^classes(\d*)\.dex$")]
-    private static partial Regex DexName();
 
     protected override bool Run(Patcher patcher)
     {
@@ -30,41 +23,9 @@ internal partial class InstallDexFiles : SyncPatchStep
             return true;
         }
 
-        byte[] dex = File.ReadAllBytes(dexPath);
-
-        using FileStream zipStream = new(patcher.Info.OutputBaseApkPath, FileMode.Open);
-        using ZipArchive archive = new(zipStream, ZipArchiveMode.Update);
-
-        var dexEntries = archive.Entries.Where(e => DexName().IsMatch(e.FullName)).ToArray();
-
-        // repatching: already added by an earlier patch
-        if (dexEntries.Any(e => e.Length == dex.Length && ReadAll(e).AsSpan().SequenceEqual(dex)))
-        {
-            patcher.Logger.Info("The .NET dex file is already in the APK");
-            return true;
-        }
-
-        // classes.dex counts as 1, then classes2.dex, classes3.dex, ...
-        int next = dexEntries
-            .Select(e => DexName().Match(e.FullName).Groups[1].Value)
-            .Select(n => n.Length == 0 ? 1 : int.Parse(n))
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-
-        string name = next == 1 ? "classes.dex" : $"classes{next}.dex";
-        patcher.Logger.Info($"Adding the .NET dex file to the APK as {name}");
-
-        using (Stream entryStream = archive.CreateEntry(name, CompressionLevel.Optimal).Open())
-            entryStream.Write(dex);
+        string name = ApkDex.Add(patcher.Info.OutputBaseApkPath, File.ReadAllBytes(dexPath));
+        patcher.Logger.Info($"Installed the .NET dex file as {name}");
 
         return true;
-    }
-
-    private static byte[] ReadAll(ZipArchiveEntry entry)
-    {
-        using Stream stream = entry.Open();
-        using MemoryStream copy = new();
-        stream.CopyTo(copy);
-        return copy.ToArray();
     }
 }

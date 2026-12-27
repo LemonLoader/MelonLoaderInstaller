@@ -75,6 +75,12 @@ public class MyPlugin : Plugin
 }
 ```
 
+To add Java code, call `patcher.AddDex(bytes)` or `patcher.AddDex(path)` from `Run`. It adds the dex to the base APK
+under the next free `classesN.dex` name and returns that name. Android stops loading at the first missing number, so
+gaps are filled first. A dex that is already in the APK (e.g. when repatching) isn't added twice. Classes in it are
+on the app's class loader from startup, unlike a dex loaded at runtime, so they can be declared in the manifest.
+`ApkDex.Add(apkPath, bytes)` does the same for any APK.
+
 Activities, services and receivers can be added too. The classes have to exist in the APK's code, for example in a
 dex your plugin adds:
 
