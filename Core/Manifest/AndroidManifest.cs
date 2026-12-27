@@ -12,7 +12,7 @@ namespace MelonLoader.Installer.Core;
 /// </summary>
 /// <remarks>
 /// android: attributes are set by name; their resource ids come from <see cref="AndroidAttributes"/>. Values may be
-/// string, bool or int. For anything not covered here, <see cref="Root"/> is the full element tree.
+/// string, bool, int or a <see cref="Reference"/>. For anything not covered here, <see cref="Root"/> is the full element tree.
 /// <code>
 /// public override void PatchManifest(Patcher patcher, AndroidManifest manifest)
 /// {
@@ -147,11 +147,104 @@ public sealed class AndroidManifest
     /// <summary>
     /// The activity started from the launcher (MAIN action, LAUNCHER or LEANBACK_LAUNCHER/INFO category), or null.
     /// </summary>
-    public AxmlElement? LauncherActivity => Activities.FirstOrDefault(activity =>
-        activity.Children.Where(c => c.Name == "intent-filter").Any(filter =>
+    public AxmlElement? LauncherActivity => Activities.FirstOrDefault(a => FindLauncherFilter(a) != null);
+
+    /// <summary>
+    /// The activity, service, receiver or provider named <paramref name="name"/> (full or ".Relative" to the package), or null.
+    /// </summary>
+    public AxmlElement? FindComponent(string name)
+    {
+        string full = ResolveClassName(name);
+        return Application.Children.FirstOrDefault(c => c.Name is "activity" or "activity-alias" or "service" or "receiver" or "provider"
+            && GetAttribute(c, "name") is string n && ResolveClassName(n) == full);
+    }
+
+    /// <summary>
+    /// Declares an activity. The class has to exist in the APK's code (e.g. a dex the plugin adds).
+    /// If it is already declared, the existing element is returned with <paramref name="attributes"/> applied.
+    /// </summary>
+    /// <param name="name">Full class name, or ".Relative" to the package.</param>
+    /// <param name="exported">Whether other apps (and the launcher) may start it.</param>
+    /// <param name="attributes">More android: attributes, e.g. ("theme", ...), ("screenOrientation", 0), ("configChanges", 0x40003fff).</param>
+    public AxmlElement AddActivity(string name, bool exported = false, params (string Name, object Value)[] attributes) =>
+        AddComponent("activity", name, exported, attributes);
+
+    /// <inheritdoc cref="AddActivity"/>
+    public AxmlElement AddService(string name, bool exported = false, params (string Name, object Value)[] attributes) =>
+        AddComponent("service", name, exported, attributes);
+
+    /// <inheritdoc cref="AddActivity"/>
+    public AxmlElement AddReceiver(string name, bool exported = false, params (string Name, object Value)[] attributes) =>
+        AddComponent("receiver", name, exported, attributes);
+
+    /// <summary>
+    /// Declares a component of any kind (&lt;activity&gt;, &lt;service&gt;, &lt;receiver&gt;, &lt;provider&gt;, ...).
+    /// </summary>
+    public AxmlElement AddComponent(string tag, string name, bool exported = false, params (string Name, object Value)[] attributes)
+    {
+        AxmlElement element = FindComponent(name) is AxmlElement existing && existing.Name == tag
+            ? existing
+            : AddChild(Application, tag, ("name", name));
+
+        SetAttribute(element, "exported", exported);
+        foreach ((string attribute, object value) in attributes)
+            SetAttribute(element, attribute, value);
+        return element;
+    }
+
+    public bool RemoveComponent(string name) => Application.Children.Remove(FindComponent(name)!);
+
+    /// <summary>
+    /// Adds an &lt;intent-filter&gt; to a component.
+    /// </summary>
+    /// <param name="dataSchemes">Optional &lt;data android:scheme&gt; entries, e.g. "https" for links.</param>
+    public static AxmlElement AddIntentFilter(AxmlElement component, string[] actions, string[]? categories = null, string[]? dataSchemes = null)
+    {
+        AxmlElement filter = AddChild(component, "intent-filter");
+        foreach (string action in actions)
+            AddChild(filter, "action", ("name", action));
+        foreach (string category in categories ?? [])
+            AddChild(filter, "category", ("name", category));
+        foreach (string scheme in dataSchemes ?? [])
+            AddChild(filter, "data", ("scheme", scheme));
+        return filter;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="activity"/> the one the launcher starts, by moving the current launcher intent filter to it
+    /// (which keeps extra categories such as Quest's VR category). The old activity stays declared, so the new one
+    /// can start it. A new launcher activity must be exported.
+    /// </summary>
+    public void SetLauncherActivity(AxmlElement activity)
+    {
+        AxmlElement? current = LauncherActivity;
+        if (current == activity)
+            return;
+
+        AxmlElement filter;
+        if (current != null)
+        {
+            filter = FindLauncherFilter(current)!;
+            current.Children.Remove(filter);
+        }
+        else
+        {
+            filter = new AxmlElement("intent-filter");
+            AddChild(filter, "action", ("name", "android.intent.action.MAIN"));
+            AddChild(filter, "category", ("name", "android.intent.category.LAUNCHER"));
+        }
+
+        activity.Children.Add(filter);
+        SetAttribute(activity, "exported", true);
+    }
+
+    private string ResolveClassName(string name) => name.StartsWith('.') ? PackageName + name : name;
+
+    private static AxmlElement? FindLauncherFilter(AxmlElement activity) =>
+        activity.Children.Where(c => c.Name == "intent-filter").FirstOrDefault(filter =>
             filter.Children.Any(c => c.Name == "action" && GetAttribute(c, "name") as string == "android.intent.action.MAIN") &&
             filter.Children.Any(c => c.Name == "category" && GetAttribute(c, "name") is "android.intent.category.LAUNCHER"
-                or "android.intent.category.LEANBACK_LAUNCHER" or "android.intent.category.INFO")));
+                or "android.intent.category.LEANBACK_LAUNCHER" or "android.intent.category.INFO"));
 
     // ---- generic element and attribute helpers -----------------------------------------------------------------
 
@@ -167,14 +260,18 @@ public sealed class AndroidManifest
     public static void SetAttribute(AxmlElement element, string name, object value)
     {
         AxmlAttribute? existing = FindAttribute(element, name);
-        if (existing != null)
-        {
-            existing.Value = value;
-            return;
-        }
+        int? id = existing?.ResourceId ?? AndroidAttributes.GetId(name)
+            ?? throw new ArgumentException($"android:{name} is not a known Android attribute.", nameof(name));
 
-        int id = AndroidAttributes.GetId(name) ?? throw new ArgumentException($"android:{name} is not a known Android attribute.", nameof(name));
-        element.Attributes.Add(new AxmlAttribute(name, AndroidNamespace, id, value));
+        // The public constructor leaves references untyped, which saves as an invalid type
+        AxmlAttribute attribute = value is WrappedValue { Type: WrappedValueType.Reference }
+            ? new AxmlAttribute(name, AndroidNamespace, id, value, AttributeType.Reference)
+            : new AxmlAttribute(name, AndroidNamespace, id, value);
+
+        if (existing != null)
+            element.Attributes[element.Attributes.IndexOf(existing)] = attribute;
+        else
+            element.Attributes.Add(attribute);
     }
 
     /// <summary>
@@ -202,6 +299,12 @@ public sealed class AndroidManifest
         parent.Children.Add(element);
         return element;
     }
+
+    /// <summary>
+    /// A resource reference value (what "@style/..." or "@android:style/..." compile to), for attributes like theme.
+    /// To reuse one of the game's resources, pass a value read with <see cref="GetAttribute"/> instead.
+    /// </summary>
+    public static WrappedValue Reference(int resourceId) => new(WrappedValueType.Reference, null, resourceId);
 
     private static AxmlAttribute? FindAttribute(AxmlElement element, string name) =>
         element.Attributes.FirstOrDefault(a => a.Name == name && a.Namespace == AndroidNamespace);

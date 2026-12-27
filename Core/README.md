@@ -75,10 +75,31 @@ public class MyPlugin : Plugin
 }
 ```
 
-`AndroidManifest` also has `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `GetAttribute`,
-`SetAttributeIfMissing` and `AddChild`, and `Root` gives the whole element tree. android: attributes are set by
-name: their resource ids come from `AndroidAttributes`, generated from the Android SDK, and an unknown name throws.
-Values can be string, bool or int. To edit a manifest at another time, use
+Activities, services and receivers can be added too. The classes have to exist in the APK's code, for example in a
+dex your plugin adds:
+
+```csharp
+AxmlElement splash = manifest.AddActivity(".MySplash", exported: true,
+    ("theme", AndroidManifest.Reference(0x01030010)),   // @android:style/Theme.Translucent.NoTitleBar
+    ("configChanges", 0x40003fff));
+manifest.SetLauncherActivity(splash);   // moves the launcher intent filter (and Quest's VR category) to it
+
+AxmlElement settings = manifest.AddActivity("com.example.mod.Settings",
+    attributes: ("theme", AndroidManifest.GetAttribute(manifest.Application, "theme")!));   // reuse the game's theme
+AndroidManifest.AddIntentFilter(settings, ["android.intent.action.VIEW"],
+    ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"], dataSchemes: ["mymod"]);
+
+manifest.AddService("com.example.mod.SyncService");
+manifest.AddReceiver(".BootReceiver", exported: true);
+```
+
+Adding a component that is already declared returns the existing element. Names can be full or `.Relative` to the
+package, in `FindComponent` and `RemoveComponent` as well.
+
+`AndroidManifest` also has `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,
+`GetAttribute`, `SetAttributeIfMissing` and `AddChild`, and `Root` gives the whole element tree. android: attributes
+are set by name: their resource ids come from `AndroidAttributes`, generated from the Android SDK, and an unknown name
+throws. Values can be string, bool, int, or `AndroidManifest.Reference(id)` for resources like themes. To edit a manifest at another time, use
 `AndroidManifest.Edit(apkPath, manifest => ...)`.
 
 ## Rules that keep it browser-compatible
