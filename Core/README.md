@@ -79,6 +79,8 @@ To add Java code, call `patcher.AddDex(bytes)` or `patcher.AddDex(path)` from `R
 under the next free `classesN.dex` name and returns that name. Android stops loading at the first missing number, so
 gaps are filled first. A dex that is already in the APK (e.g. when repatching) isn't added twice. Classes in it are
 on the app's class loader from startup, unlike a dex loaded at runtime, so they can be declared in the manifest.
+To update your dex on a repatch, pass one of its classes: `patcher.AddDex(bytes, "Lcom/example/MyMod;")` overwrites the
+dex that defines it instead of adding a second copy (Android would use the old one, since it loads first).
 `ApkDex.Add(apkPath, bytes)` does the same for any APK.
 
 Activities, services and receivers can be added too. The classes have to exist in the APK's code, for example in a
@@ -102,7 +104,7 @@ manifest.AddReceiver(".BootReceiver", exported: true);
 Adding a component that is already declared returns the existing element. Names can be full or `.Relative` to the
 package, in `FindComponent` and `RemoveComponent` as well.
 
-`AndroidManifest` also has `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,
+`AndroidManifest` also has `VrActivities` and `IsQuestVrApp` (activities with Quest's VR category), `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,
 `GetAttribute`, `SetAttributeIfMissing` and `AddChild`, and `Root` gives the whole element tree. android: attributes
 are set by name: their resource ids come from `AndroidAttributes`, generated from the Android SDK, and an unknown name
 throws. Values can be string, bool, int, or `AndroidManifest.Reference(id)` for resources like themes. To edit a manifest at another time, use

@@ -149,6 +149,19 @@ public sealed class AndroidManifest
     /// </summary>
     public AxmlElement? LauncherActivity => Activities.FirstOrDefault(a => FindLauncherFilter(a) != null);
 
+    public const string QuestVrCategory = "com.oculus.intent.category.VR";
+
+    /// <summary>
+    /// Activities with Quest's VR intent category (the immersive ones). Empty for phone apps.
+    /// </summary>
+    public IEnumerable<AxmlElement> VrActivities => Activities.Where(a => a.Children.Any(f => f.Name == "intent-filter"
+        && f.Children.Any(c => c.Name == "category" && GetAttribute(c, "name") as string == QuestVrCategory)));
+
+    /// <summary>
+    /// Whether this is a Quest VR app (it has an activity with the VR category).
+    /// </summary>
+    public bool IsQuestVrApp => VrActivities.Any();
+
     /// <summary>
     /// The activity, service, receiver or provider named <paramref name="name"/> (full or ".Relative" to the package), or null.
     /// </summary>
