@@ -418,6 +418,9 @@ internal static class ADBManager
     {
         // Only what the shell created: folders the app (or the system, for it) made are fine and the shell can't chmod them anyway.
         await RunShell($"find \"{devicePath}\" -mindepth 1 -user shell -exec chmod a+rwX {{}} +", logger);
+        // tar's directory modes drop the setgid bit, so later files got the shell group and adb push into them failed (fchown)
+        await RunShell($"find \"{devicePath}\" -mindepth 1 -user shell -exec chgrp ext_data_rw {{}} + && " +
+                       $"find \"{devicePath}\" -mindepth 1 -user shell -type d -exec chmod g+s {{}} +", logger, throwOnError: false);
     }
 
     /// <summary>
