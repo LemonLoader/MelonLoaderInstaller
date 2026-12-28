@@ -103,7 +103,9 @@ manifest.AddService("com.example.mod.SyncService");
 manifest.AddReceiver(".BootReceiver", exported: true);
 ```
 
-Adding a component that is already declared returns the existing element. Names can be full or `.Relative` to the
+`manifest.AddIntentFilter(".MySplash", [...])` does the same by component name. Adding an intent filter the component
+already has (same actions, categories and schemes, in any order) returns the existing one. Adding a component that is
+already declared returns the existing element. Names can be full or `.Relative` to the
 package, in `FindComponent` and `RemoveComponent` as well.
 
 `AndroidManifest` also has `Queries` (the `<queries>` element), `VrActivities` and `IsQuestVrApp` (activities with Quest's VR category), `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,

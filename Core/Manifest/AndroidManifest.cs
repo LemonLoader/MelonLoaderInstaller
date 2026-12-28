@@ -177,13 +177,24 @@ public sealed class AndroidManifest
 
     private static bool QueryIntentMatches(AxmlElement intent, string action, string? scheme, string? mimeType, string[] categories)
     {
-        string?[] Values(string tag, string attribute) =>
-            intent.Children.Where(c => c.Name == tag).Select(c => GetAttribute(c, attribute) as string).ToArray();
+        string?[] DataValues(string attribute) =>
+            intent.Children.Where(c => c.Name == "data").Select(c => GetAttribute(c, attribute) as string).Where(v => v != null).ToArray();
 
-        return Values("action", "name").SequenceEqual([action])
-            && Values("category", "name").Order().SequenceEqual(categories.Order())
-            && Values("data", "scheme").Where(s => s != null).SequenceEqual(scheme == null ? [] : [scheme])
-            && Values("data", "mimeType").Where(m => m != null).SequenceEqual(mimeType == null ? [] : [mimeType]);
+        return SameValues(intent, "action", "name", [action])
+            && SameValues(intent, "category", "name", categories)
+            && DataValues("scheme").SequenceEqual(scheme == null ? [] : [scheme])
+            && DataValues("mimeType").SequenceEqual(mimeType == null ? [] : [mimeType]);
+    }
+
+    /// <summary>
+    /// Whether the &lt;<paramref name="tag"/>&gt; children of <paramref name="parent"/> are exactly <paramref name="expected"/>
+    /// (any order), each having only that one attribute.
+    /// </summary>
+    private static bool SameValues(AxmlElement parent, string tag, string attribute, string[] expected)
+    {
+        AxmlElement[] children = parent.Children.Where(c => c.Name == tag).ToArray();
+        return children.All(c => c.Attributes.Count == 1)
+            && children.Select(c => GetAttribute(c, attribute) as string).Order().SequenceEqual(expected.Order());
     }
 
     // ---- application meta-data ---------------------------------------------------------------------------------
@@ -272,11 +283,28 @@ public sealed class AndroidManifest
     public bool RemoveComponent(string name) => Application.Children.Remove(FindComponent(name)!);
 
     /// <summary>
+    /// Adds an &lt;intent-filter&gt; to the component named <paramref name="componentName"/> (full or ".Relative").
+    /// If it already has one with the same actions, categories and schemes, that one is returned instead.
+    /// </summary>
+    /// <exception cref="ArgumentException">No component with that name is declared.</exception>
+    public AxmlElement AddIntentFilter(string componentName, string[] actions, string[]? categories = null, string[]? dataSchemes = null) =>
+        AddIntentFilter(FindComponent(componentName) ?? throw new ArgumentException($"{componentName} is not declared in the manifest.", nameof(componentName)),
+            actions, categories, dataSchemes);
+
+    /// <summary>
     /// Adds an &lt;intent-filter&gt; to a component.
+    /// If it already has one with the same actions, categories and schemes, that one is returned instead.
     /// </summary>
     /// <param name="dataSchemes">Optional &lt;data android:scheme&gt; entries, e.g. "https" for links.</param>
     public static AxmlElement AddIntentFilter(AxmlElement component, string[] actions, string[]? categories = null, string[]? dataSchemes = null)
     {
+        AxmlElement? existing = component.Children.FirstOrDefault(f => f.Name == "intent-filter"
+            && SameValues(f, "action", "name", actions)
+            && SameValues(f, "category", "name", categories ?? [])
+            && SameValues(f, "data", "scheme", dataSchemes ?? []));
+        if (existing != null)
+            return existing;
+
         AxmlElement filter = AddChild(component, "intent-filter");
         foreach (string action in actions)
             AddChild(filter, "action", ("name", action));
