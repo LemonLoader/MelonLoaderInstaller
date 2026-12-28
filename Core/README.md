@@ -69,6 +69,8 @@ public class MyPlugin : Plugin
         manifest.AddPermission("android.permission.BLUETOOTH", maxSdkVersion: 30);
         manifest.AddFeature("oculus.software.handtracking");          // not required by default
         manifest.SetMetaData("com.oculus.handtracking.version", "V2.0");
+        manifest.AddQueryIntent("android.intent.action.VIEW", dataScheme: "https");   // <queries>: open links (Android 11+)
+        manifest.AddQueryPackage("com.oculus.browser");
         AndroidManifest.SetAttribute(manifest.Application, "usesCleartextTraffic", true);
         AndroidManifest.SetAttribute(manifest.LauncherActivity!, "screenOrientation", 0);
     }
@@ -104,7 +106,7 @@ manifest.AddReceiver(".BootReceiver", exported: true);
 Adding a component that is already declared returns the existing element. Names can be full or `.Relative` to the
 package, in `FindComponent` and `RemoveComponent` as well.
 
-`AndroidManifest` also has `VrActivities` and `IsQuestVrApp` (activities with Quest's VR category), `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,
+`AndroidManifest` also has `Queries` (the `<queries>` element), `VrActivities` and `IsQuestVrApp` (activities with Quest's VR category), `Permissions`, `Features`, `Remove*`, `GetMetaData`, `Activities`, `LauncherActivity`,
 `GetAttribute`, `SetAttributeIfMissing` and `AddChild`, and `Root` gives the whole element tree. android: attributes
 are set by name: their resource ids come from `AndroidAttributes`, generated from the Android SDK, and an unknown name
 throws. Values can be string, bool, int, or `AndroidManifest.Reference(id)` for resources like themes. To edit a manifest at another time, use
