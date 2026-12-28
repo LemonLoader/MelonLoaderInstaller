@@ -44,6 +44,29 @@
 		<RunAOTCompilation>False</RunAOTCompilation>
 	</PropertyGroup>
 
+	<!--
+		Release Android builds are trimmed, which removed whatever the app itself doesn't call, including Core's plugin API
+		and framework members plugins use. Keep Core and the framework assemblies plugins commonly need whole.
+		(No trimming at all would make the APK about 70 MB instead of 30.)
+	-->
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<TrimmerRootAssembly Include="MelonLoader.Installer.Core" />
+		<TrimmerRootAssembly Include="AssetRipper.Primitives" />
+		<TrimmerRootAssembly Include="System.Private.CoreLib" />
+		<TrimmerRootAssembly Include="System.Runtime" />
+		<TrimmerRootAssembly Include="System.Collections" />
+		<TrimmerRootAssembly Include="System.Linq" />
+		<TrimmerRootAssembly Include="System.IO.Compression" />
+		<TrimmerRootAssembly Include="System.Text.Json" />
+		<TrimmerRootAssembly Include="System.Text.RegularExpressions" />
+		<TrimmerRootAssembly Include="System.Net.Http" />
+		<TrimmerRootAssembly Include="System.Private.Xml" />
+		<TrimmerRootAssembly Include="System.Private.Xml.Linq" />
+		<TrimmerRootAssembly Include="System.Xml.ReaderWriter" />
+		<TrimmerRootAssembly Include="System.Xml.Linq" />
+		<TrimmerRootAssembly Include="System.Xml.XDocument" />
+	</ItemGroup>
+
 	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<WindowsPackageType>None</WindowsPackageType>
 		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
