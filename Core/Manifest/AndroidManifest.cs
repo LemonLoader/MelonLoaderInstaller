@@ -122,6 +122,70 @@ public sealed class AndroidManifest
 
     public bool RemoveFeature(string name) => Root.Children.Remove(FindNamed(Root, "uses-feature", name)!);
 
+    // ---- package visibility (<queries>) ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The manifest's &lt;queries&gt; element, created if missing.
+    /// </summary>
+    public AxmlElement Queries => Root.Children.FirstOrDefault(c => c.Name == "queries") ?? AddChild(Root, "queries");
+
+    /// <summary>
+    /// Declares an intent the app resolves or starts in other apps. Since Android 11 an app can't see other apps'
+    /// components for an intent unless it is declared here, e.g. to open links or find apps that handle a file type.
+    /// </summary>
+    /// <param name="action">e.g. "android.intent.action.VIEW".</param>
+    /// <param name="dataScheme">Optional &lt;data android:scheme&gt;, e.g. "https".</param>
+    /// <param name="mimeType">Optional &lt;data android:mimeType&gt;, e.g. "image/*".</param>
+    /// <param name="categories">Optional categories, e.g. "android.intent.category.BROWSABLE".</param>
+    /// <returns>false if an identical &lt;intent&gt; was already declared.</returns>
+    public bool AddQueryIntent(string action, string? dataScheme = null, string? mimeType = null, string[]? categories = null)
+    {
+        categories ??= [];
+        bool exists = Root.Children.Where(c => c.Name == "queries")
+            .SelectMany(q => q.Children)
+            .Any(i => i.Name == "intent" && QueryIntentMatches(i, action, dataScheme, mimeType, categories));
+        if (exists)
+            return false;
+
+        AxmlElement intent = AddChild(Queries, "intent");
+        AddChild(intent, "action", ("name", action));
+        foreach (string category in categories)
+            AddChild(intent, "category", ("name", category));
+        if (dataScheme != null || mimeType != null)
+        {
+            AxmlElement data = AddChild(intent, "data");
+            if (dataScheme != null)
+                SetAttribute(data, "scheme", dataScheme);
+            if (mimeType != null)
+                SetAttribute(data, "mimeType", mimeType);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Makes another app visible by package name (Android 11+ package visibility).
+    /// </summary>
+    /// <returns>false if it was already declared.</returns>
+    public bool AddQueryPackage(string packageName)
+    {
+        if (Root.Children.Where(c => c.Name == "queries").Any(q => FindNamed(q, "package", packageName) != null))
+            return false;
+
+        AddChild(Queries, "package", ("name", packageName));
+        return true;
+    }
+
+    private static bool QueryIntentMatches(AxmlElement intent, string action, string? scheme, string? mimeType, string[] categories)
+    {
+        string?[] Values(string tag, string attribute) =>
+            intent.Children.Where(c => c.Name == tag).Select(c => GetAttribute(c, attribute) as string).ToArray();
+
+        return Values("action", "name").SequenceEqual([action])
+            && Values("category", "name").Order().SequenceEqual(categories.Order())
+            && Values("data", "scheme").Where(s => s != null).SequenceEqual(scheme == null ? [] : [scheme])
+            && Values("data", "mimeType").Where(m => m != null).SequenceEqual(mimeType == null ? [] : [mimeType]);
+    }
+
     // ---- application meta-data ---------------------------------------------------------------------------------
 
     /// <summary>
