@@ -1,4 +1,3 @@
-using MelonLoader.Installer.App.Utils;
 using MelonLoader.Installer.App.ViewModels;
 
 namespace MelonLoader.Installer.App.Views;
@@ -7,34 +6,46 @@ public partial class PatchAppPage : ContentPage
 {
     private string? _lastWarnedPackage;
 
-	public PatchAppPage()
-	{
-		InitializeComponent();
+    public PatchAppPage()
+    {
+        InitializeComponent();
         BindingContext = new PatchAppPageViewModel();
+    }
+
+    // Tapping a permission's text toggles it too, not just the small checkbox
+    private void OnPermissionLabelTapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as BindableObject)?.BindingContext is PatchAppPageViewModel.PermissionChoice choice)
+            choice.IsSelected = !choice.IsSelected;
     }
 
     protected override async void OnNavigatedTo(NavigatedToEventArgs args)
     {
-        AppDisplay.BindingContext = PatchAppPageViewModel.CurrentAppData;
+        base.OnNavigatedTo(args);
 
-        string? backupDir = PatchAppPageViewModel.CurrentAppData.GetBackupDirectory();
-        if (backupDir != null && Directory.Exists(backupDir) && Directory.GetFiles(backupDir, "*.apk").Length > 0)
-            RestoreAPKButton.IsVisible = true;
-        else
-            RestoreAPKButton.IsVisible = false;
+        UnityApplicationFinder.Data data = PatchAppPageViewModel.CurrentAppData;
+        AppDisplay.BindingContext = data;
+        RestoreAPKButton.IsVisible = data.HasBackup;
+        ((PatchAppPageViewModel)BindingContext).RefreshPlugins();
 
-        bool warnThisTime = _lastWarnedPackage != PatchAppPageViewModel.CurrentAppData.PackageName;
+        if (_lastWarnedPackage == data.PackageName || data.Source == UnityApplicationFinder.Source.None)
+            return;
+        _lastWarnedPackage = data.PackageName;
 
 #if ANDROID
-        if (warnThisTime && PatchAppPageViewModel.CurrentAppData.Source == UnityApplicationFinder.Source.PackageManager)
-            await PopupHelper.Alert("This app may have data which will get deleted during the patching process. This installer does not back up these files, which could result in a non-functional application. Please back up these files before continuing.", "Warning");
+        if (data.Source == UnityApplicationFinder.Source.PackageManager && !ObbBackup.IsAccessible() && PermissionService.NeedsRestartForObbAccess)
+        {
+            if (await PopupHelper.TwoAnswerQuestion("The game has to be reinstalled to patch it, which deletes its OBB files (downloaded game data) unless LemonLoader backs them up. LemonLoader has to restart first to be able to do that.", "Restart Required", "Restart Now", "Later"))
+                PermissionService.RestartApp();
+        }
+        else if (data.Source == UnityApplicationFinder.Source.PackageManager)
+            await PopupHelper.Alert(ObbBackup.IsAccessible()
+                ? "The game has to be reinstalled to patch it. Its OBB files (downloaded game data) will be kept, but save data stored in Android/data can't be backed up from the device and will be lost. Back it up with a PC first if it matters to you."
+                : "The game has to be reinstalled to patch it, which deletes its data, including any downloaded game data (OBBs) and saves. This installer can't back these up on this device. Back them up with a PC first if they matter to you.", "Warning");
 #endif
 
-        if (warnThisTime && PackageWarningManager.AvailableWarnings.TryGetValue(PatchAppPageViewModel.CurrentAppData.PackageName, out string? warning) && warning != null)
+        await PackageWarningManager.Retrieve();
+        if (PackageWarningManager.AvailableWarnings.TryGetValue(data.PackageName, out string? warning) && !string.IsNullOrWhiteSpace(warning))
             await PopupHelper.Alert(warning, "Warning");
-
-        _lastWarnedPackage = PatchAppPageViewModel.CurrentAppData.PackageName;
-
-        base.OnNavigatedTo(args);
     }
 }

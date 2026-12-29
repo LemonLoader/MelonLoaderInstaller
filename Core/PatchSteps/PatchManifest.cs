@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using QuestPatcher.Axml;
 
@@ -9,129 +8,111 @@ namespace MelonLoader.Installer.Core.PatchSteps;
 
 // based a lot on
 // https://github.com/Lauriethefish/QuestPatcher/blob/main/QuestPatcher.Core/Patching/PatchingManager.cs
-internal class PatchManifest : IPatchStep
+internal class PatchManifest : SyncPatchStep
 {
-    private static readonly Uri AndroidNamespaceUri = new("http://schemas.android.com/apk/res/android");
+    public override string Name => "Patch Android manifest";
 
-    private const int NameAttributeResourceId = 16842755;
-    private const int DebuggableAttributeResourceId = 16842767;
-    private const int LegacyStorageAttributeResourceId = 16844291;
-    private const int ExtractNativeLibsAttributeResourceId = 16844010;
-
-    private static readonly string[] StandardPermissions =
-    [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.MANAGE_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO", /* used for voice chat in some mods; requires the user to allow it via a prompt */
-        "android.permission.INTERNET"
-    ];
+    private const int PageSizeCompatEnabled = 32;
 
     private Patcher? _patcher;
     private IPatchLogger? _logger;
 
-    public bool Run(Patcher patcher)
+    protected override bool Run(Patcher patcher)
     {
         _patcher = patcher;
         _logger = patcher.Logger;
 
-        PatchAPK(patcher.Info.OutputBaseApkPath);
+        bool ok = true;
+        AndroidManifest.Edit(patcher.Info.OutputBaseApkPath, manifest =>
+        {
+            Patch(manifest);
+            ok = RunPlugins(manifest);
+        });
+        if (!ok)
+            return false;
+
         if (patcher.Info.OutputLibApkPath != null)
-            PatchAPK(patcher.Info.OutputLibApkPath);
+            AndroidManifest.Edit(patcher.Info.OutputLibApkPath, Patch);
 
         return true;
     }
 
-    private void PatchAPK(string apkPath)
+    private void Patch(AndroidManifest manifest)
     {
-        using FileStream zipStream = new(apkPath, FileMode.Open);
-        using ZipArchive archive = new(zipStream, ZipArchiveMode.Read | ZipArchiveMode.Update);
-
-        ZipArchiveEntry manifestEntry = archive.Entries.First(a => a.Name == "AndroidManifest.xml");
-        using Stream manifestStream = manifestEntry.Open();
-        using MemoryStream memoryStream = new();
-
-        manifestStream.CopyTo(memoryStream);
-        memoryStream.Position = 0;
-
-        AxmlElement manifest = AxmlLoader.LoadDocument(memoryStream);
-        AddStandardPermissions(manifest);
+        AddPermissions(manifest);
         AddApplicationFlags(manifest);
-
-        _logger?.Log("Writing modified manifest");
-
-        using MemoryStream saveStream = new();
-        AxmlSaver.SaveDocument(saveStream, manifest);
-        saveStream.Position = 0;
-        manifestStream.Position = 0;
-
-        saveStream.CopyTo(manifestStream);
-
-        _logger?.Log("Done");
+        if (!_patcher!.Args.IsSplit)
+            RemoveSplitRequirements(manifest);
     }
 
-    private void AddStandardPermissions(AxmlElement manifest)
+    private bool RunPlugins(AndroidManifest manifest)
     {
-        HashSet<string> existingPermissions = GetExistingChildren(manifest, "uses-permission");
-
-        foreach (string permission in StandardPermissions)
+        foreach (Plugin plugin in _patcher!.Plugins.Where(p => p.AppliesTo(_patcher)))
         {
-            if (existingPermissions.Contains(permission)) { continue; } // Do not add existing permissions
-
-            _logger!.Log($"Adding permission {permission}");
-            AxmlElement permElement = new("uses-permission");
-            AddNameAttribute(permElement, permission);
-            manifest.Children.Add(permElement);
-        }
-    }
-
-    private void AddApplicationFlags(AxmlElement manifest)
-    {
-        AxmlElement appElement = manifest.Children.Single(element => element.Name == "application");
-        if (!appElement.Attributes.Any(attribute => attribute.Name == "debuggable"))
-        {
-            _logger!.Log("Adding debuggable flag");
-            appElement.Attributes.Add(new("debuggable", AndroidNamespaceUri, DebuggableAttributeResourceId, true));
-        }
-
-        if (!appElement.Attributes.Any(attribute => attribute.Name == "requestLegacyExternalStorage"))
-        {
-            _logger!.Log("Adding legacy external storage flag");
-            appElement.Attributes.Add(new("requestLegacyExternalStorage", AndroidNamespaceUri, LegacyStorageAttributeResourceId, true));
-        }
-
-        // This has only been an issue for split APKs
-        if (_patcher!.Args.IsSplit)
-        {
-            _logger!.Log("Patching extract native libraries flag");
-            AxmlAttribute? extract = appElement.Attributes.FirstOrDefault(attribute => attribute.Name == "extractNativeLibs");
-            if (extract != null)
-                extract.Value = true;
-            else
+            try
             {
-                appElement.Attributes.Add(new("extractNativeLibs", AndroidNamespaceUri, ExtractNativeLibsAttributeResourceId, true));
+                plugin.PatchManifest(_patcher, manifest);
+            }
+            catch (Exception ex)
+            {
+                _logger!.Error($"Plugin {plugin.Name} failed to patch the manifest.", ex);
+                return false;
             }
         }
+
+        return true;
     }
 
-    private static void AddNameAttribute(AxmlElement element, string name)
+    private void AddPermissions(AndroidManifest manifest)
     {
-        element.Attributes.Add(new("name", AndroidNamespaceUri, NameAttributeResourceId, name));
-    }
+        List<GamePermission> chosen = GamePermissions.Optional.Where(p => _patcher!.Args.Permissions.Contains(p.Id)).ToList();
+        foreach (string unknown in _patcher!.Args.Permissions.Where(id => GamePermissions.Find(id) == null))
+            _logger!.Warning($"Unknown permission option '{unknown}', ignored");
 
-    private HashSet<string> GetExistingChildren(AxmlElement manifest, string childNames)
-    {
-        HashSet<string> result = [];
-
-        foreach (AxmlElement element in manifest.Children)
+        foreach (string permission in GamePermissions.Required.Concat(chosen.SelectMany(p => p.Permissions)))
         {
-            if (element.Name != childNames) { continue; }
-
-            List<AxmlAttribute> nameAttributes = element.Attributes.Where(attribute => attribute.Namespace == AndroidNamespaceUri && attribute.Name == "name").ToList();
-            // Only add children with the name attribute
-            if (nameAttributes.Count > 0) { result.Add((string)nameAttributes[0].Value); }
+            if (manifest.AddPermission(permission))
+                _logger!.Debug($"Adding permission {permission}");
         }
 
-        return result;
+        // Not required, so the game still installs on devices without the feature
+        foreach (string feature in chosen.SelectMany(p => p.Features ?? []))
+        {
+            if (manifest.AddFeature(feature, required: false))
+                _logger!.Debug($"Adding optional feature {feature}");
+        }
+    }
+
+    private void AddApplicationFlags(AndroidManifest manifest)
+    {
+        AxmlElement app = manifest.Application;
+
+        if (AndroidManifest.SetAttributeIfMissing(app, "debuggable", true))
+            _logger!.Debug("Adding debuggable flag");
+
+        if (AndroidManifest.SetAttributeIfMissing(app, "requestLegacyExternalStorage", true))
+            _logger!.Debug("Adding legacy external storage flag");
+
+        // Unity's and the game's libraries are often 4 KB-aligned; opting into compat mode lets them load on 16 KB devices.
+        // It doesn't hide Android's warning dialog for unaligned libraries; only the user can ("don't show again")
+        if (AndroidManifest.SetAttributeIfMissing(app, "pageSizeCompat", PageSizeCompatEnabled))
+            _logger!.Debug("Adding page size compat flag");
+
+        // With false, every .so must be stored and page-aligned; ours are compressed and the aligner only does 4 bytes
+        _logger!.Debug("Patching extract native libraries flag");
+        AndroidManifest.SetAttribute(app, "extractNativeLibs", true);
+    }
+
+    // Merged APKs can still declare required splits, which makes Android refuse to install them
+    private void RemoveSplitRequirements(AndroidManifest manifest)
+    {
+        foreach (AxmlElement element in new[] { manifest.Root, manifest.Application })
+        {
+            foreach (string name in new[] { "requiredSplitTypes", "splitTypes", "isSplitRequired" })
+            {
+                if (AndroidManifest.RemoveAttribute(element, name))
+                    _logger!.Debug($"Removing {name} from {element.Name}");
+            }
+        }
     }
 }

@@ -1,34 +1,33 @@
-﻿using CommunityToolkit.Maui;
-using CommunityToolkit.Maui.Markup;
-using MelonLoader.Installer.App.Views;
+using CommunityToolkit.Maui;
 using MauiIcons.SegoeFluent;
-using MauiIcons.Fluent;
 
 namespace MelonLoader.Installer.App;
 
 public static class MauiProgram
 {
-	public static MauiApp CreateMauiApp()
-	{
-		var builder = MauiApp.CreateBuilder();
-		builder
-			.UseMauiApp<App>()
-			.UseMauiCommunityToolkit()
-			.UseMauiCommunityToolkitMarkup()
-			.UseSegoeFluentMauiIcons()
-            .UseFluentMauiIcons()
-			.ConfigureFonts(fonts =>
-			{
-				fonts.AddFont("Inter-Regular.ttf", "InterRegular");
-				fonts.AddFont("Inter-SemiBold.ttf", "InterSemiBold");
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .UseMauiCommunityToolkit()
+            .UseSegoeFluentMauiIcons()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("Inter-Regular.ttf", "InterRegular");
+                fonts.AddFont("Inter-SemiBold.ttf", "InterSemiBold");
             });
 
-        Routing.RegisterRoute(nameof(MainPage), typeof(MainPage));
-        Routing.RegisterRoute(nameof(PermissionSetupPage), typeof(PermissionSetupPage));
-        Routing.RegisterRoute(nameof(SelectADBDevicePage), typeof(SelectADBDevicePage));
-        Routing.RegisterRoute(nameof(PatchAppPage), typeof(PatchAppPage));
-        Routing.RegisterRoute(nameof(PatchingConsolePage), typeof(PatchingConsolePage));
+#if WINDOWS
+        // WinUI reserves 120px for a CheckBox label MAUI never shows
+        Microsoft.Maui.Handlers.CheckBoxHandler.Mapper.AppendToMapping("NoLabelSpace", (handler, _) =>
+        {
+            handler.PlatformView.MinWidth = 0;
+            handler.PlatformView.Padding = new Microsoft.UI.Xaml.Thickness(0);
+        });
+#endif
 
+        // Tabs are declared in AppShell.xaml; the patching console is pushed directly by PatchCoordinator.
         return builder.Build();
-	}
+    }
 }

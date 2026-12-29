@@ -18,6 +18,22 @@ public class PatchInfo
 
     public string PemData { get; internal set; } = "";
 
+    /// <summary>
+    /// The key the APKs were signed with: <see cref="PatchArguments.SigningKeyPem"/>, or a new one. Store it to sign
+    /// later patches of the same game with it, so they install as updates.
+    /// </summary>
+    public SigningKey? SigningKey { get; internal set; }
+
+    /// <summary>
+    /// The Unity dependencies in use: the provided file, or the one downloaded for the detected Unity version.
+    /// </summary>
+    public string? UnityDependenciesFile { get; internal set; }
+
+    /// <summary>
+    /// Files the patcher itself created, removed by the clean up step.
+    /// </summary>
+    internal System.Collections.Generic.List<string> CreatedFiles { get; } = [];
+
     private readonly PatchArguments _arguments;
 
     internal PatchInfo(PatchArguments arguments)

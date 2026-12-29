@@ -1,4 +1,6 @@
-﻿namespace MelonLoader.Installer.Core;
+﻿using System.Collections.Generic;
+
+namespace MelonLoader.Installer.Core;
 
 /// <summary>
 /// Public-facing class for user set information
@@ -20,6 +22,17 @@ public class PatchArguments
     public string PackageName { get; internal set; } = "";
 
     public bool IsSplit { get; internal set; }
+
+    /// <summary>
+    /// Ids of <see cref="GamePermissions.Optional"/> entries to add to the game. Storage and internet are always added.
+    /// </summary>
+    public IReadOnlySet<string> Permissions { get; init; } = GamePermissions.DefaultIds;
+
+    /// <summary>
+    /// PEM of the key to sign with (see <see cref="SigningKey"/>), or null to generate a new one. Using the key an
+    /// installed patched copy was signed with lets the new APK install over it as an update.
+    /// </summary>
+    public string? SigningKeyPem { get; init; }
 
     public PatchArguments(string targetApkPath, string libraryApkPath, string[] extraSplitApkPaths, string outputApkDirectory, string tempDirectory, string melonDataPath, string unityDependenciesPath, AssetRipper.Primitives.UnityVersion? unityVersion, string packageName, bool isSplit)
     {

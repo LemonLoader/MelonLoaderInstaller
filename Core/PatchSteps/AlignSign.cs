@@ -1,47 +1,45 @@
-﻿using MelonLoader.Installer.Core.Utilities.Signing;
+using MelonLoader.Installer.Core.Utilities.Signing;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class AlignSign : IPatchStep
+internal class AlignSign : SyncPatchStep
 {
-    private IPatchLogger? _logger;
-    private string _pemData = "";
+    public override string Name => "Sign APKs";
 
-    public bool Run(Patcher patcher)
+    protected override bool Run(Patcher patcher)
     {
         // Aligning occurs after V1 signing
-
-        _logger = patcher.Logger;
-        _pemData = patcher.Info.PemData;
-
-        bool sign = Sign(patcher.Info.OutputBaseApkPath);
-        if (patcher.Args.IsSplit)
-            sign = sign && Sign(patcher.Info.OutputLibApkPath);
-
+        List<string> apks = [patcher.Info.OutputBaseApkPath];
+        if (patcher.Args.IsSplit && patcher.Info.OutputLibApkPath != null)
+            apks.Add(patcher.Info.OutputLibApkPath);
         if (patcher.Info.OutputExtraApkPaths != null)
+            apks.AddRange(patcher.Info.OutputExtraApkPaths);
+
+        foreach (string apk in apks)
         {
-            foreach (string apk in patcher.Info.OutputExtraApkPaths)
-                sign = sign && Sign(apk);
+            if (!Sign(patcher, apk))
+                return false;
         }
 
-        return sign;
+        return true;
     }
 
-    private bool Sign(string apk)
+    private static bool Sign(Patcher patcher, string apk)
     {
-        _logger!.Log($"Signing [ {Path.GetFileName(apk)} ]");
+        patcher.Logger.Info($"Signing [ {Path.GetFileName(apk)} ]");
 
         try
         {
-            APKSigner signer = new(_pemData, _logger);
+            APKSigner signer = new(patcher.Info.PemData, patcher.Logger);
             signer.Sign(apk);
             return true;
         }
         catch (Exception ex)
         {
-            _logger.Log($"Signing failed\n{ex}");
+            patcher.Logger.Error($"Signing {Path.GetFileName(apk)} failed", ex);
             return false;
         }
     }

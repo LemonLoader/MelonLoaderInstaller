@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Data;
 using System.IO;
 using System.IO.Compression;
@@ -8,12 +8,12 @@ using System.Xml;
 
 namespace MelonLoader.Installer.Core.PatchSteps;
 
-internal class RepackAPK : IPatchStep
+internal class RepackAPK : SyncPatchStep
 {
-    public bool Run(Patcher patcher)
-    {
-        patcher.Logger.Log("Repacking APK");
+    public override string Name => "Repack APK";
 
+    protected override bool Run(Patcher patcher)
+    {
         using FileStream zipStream = new(patcher.Info.OutputBaseApkPath, FileMode.Open);
         ZipArchive archive = new(zipStream, ZipArchiveMode.Read | ZipArchiveMode.Update);
 
@@ -21,7 +21,7 @@ internal class RepackAPK : IPatchStep
         var dexEntries = archive.Entries.Where(a => a.FullName.Contains("originalDex")).ToArray();
         if (dexEntries.Length > 0)
         {
-            patcher.Logger.Log("Found remnants of Java patching, replacing patched dex");
+            patcher.Logger.Info("Found remnants of Java patching, replacing patched dex");
             for (int i = dexEntries.Length - 1; i >= 0; i--)
             {
                 ZipArchiveEntry dex = dexEntries[i];
@@ -36,12 +36,13 @@ internal class RepackAPK : IPatchStep
                 dexStream.CopyTo(realDexStream);
             }
 
-            patcher.Logger.Log("Done");
         }
 
-        patcher.Logger.Log("Copying data into APK");
+        patcher.Logger.Info("Copying MelonLoader into the APK");
 
-        // assets/ data
+        // assets/ data. Files from an earlier patch are removed first, so repatching with another build doesn't mix the two.
+        RemoveFolder(archive, "assets/MelonLoader/", patcher.Logger);
+        RemoveFolder(archive, "assets/dotnet/", patcher.Logger);
         CopyTo(archive, Path.Combine(patcher.Info.LemonDataDirectory, "MelonLoader"), "assets/MelonLoader");
         CopyTo(archive, Path.Combine(patcher.Info.LemonDataDirectory, "dotnet"), "assets/dotnet");
         WritePatchDate(archive);
@@ -61,14 +62,23 @@ internal class RepackAPK : IPatchStep
             CopyTo(libArchive, Path.Combine(patcher.Info.UnityNativeDirectory, "arm64-v8a"), "lib/arm64-v8a", "*.so");
         }
 
-        patcher.Logger.Log("Writing, this can take a few");
+        patcher.Logger.Info("Writing the APK, this can take a few minutes");
 
         // for whatever reason ZipArchive uses disposal as the only time to save
         archive.Dispose();
 
-        patcher.Logger.Log("Done");
-
         return true;
+    }
+
+    private static void RemoveFolder(ZipArchive archive, string prefix, IPatchLogger logger)
+    {
+        ZipArchiveEntry[] old = archive.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        if (old.Length == 0)
+            return;
+
+        logger.Info($"Removing {old.Length} files of a previous patch from {prefix}");
+        foreach (ZipArchiveEntry entry in old)
+            entry.Delete();
     }
 
     private static void CopyTo(ZipArchive archive, string source, string dest, string matcher = "*.*")
@@ -90,15 +100,24 @@ internal class RepackAPK : IPatchStep
 
     private static void WritePatchDate(ZipArchive archive)
     {
-        string entryPath = "assets/lemon_patch_date.txt";
-        ZipArchiveEntry? entry = archive.GetEntry(entryPath);
+        // writing both to handle new and old versions of lemon
+        string lemonEntryPath = "assets/lemon_patch_date.txt";
+        string melonEntryPath = "assets/melon_patch_date.txt";
+        ZipArchiveEntry? entry = archive.GetEntry(lemonEntryPath);
+        entry?.Delete();
+
+        entry = archive.GetEntry(melonEntryPath);
         entry?.Delete();
 
         string rfc3339 = XmlConvert.ToString(DateTime.Now, XmlDateTimeSerializationMode.Utc);
         byte[] bytes = Encoding.UTF8.GetBytes(rfc3339);
 
-        entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+        entry = archive.CreateEntry(lemonEntryPath, CompressionLevel.Optimal);
         using Stream entryStream = entry.Open();
         entryStream.Write(bytes);
+
+        entry = archive.CreateEntry(melonEntryPath);
+        using Stream entryStream2 = entry.Open();
+        entryStream2.Write(bytes);
     }
 }

@@ -1,63 +1,336 @@
-﻿using MelonLoader.Installer.App.Utils;
 using MelonLoader.Installer.Core;
-using System.IO.Compression;
+using MelonLoader.Installer.Core.Inputs;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 
 namespace MelonLoader.Installer.App.ViewModels;
 
 public class PatchAppPageViewModel : BindableObject
 {
-    public static UnityApplicationFinder.Data CurrentAppData
-    {
-        get => _currentAppData ?? _dummyAppData;
-        set
-        {
-            if (PatchRunner.IsPatching)
-            {
-                PopupHelper.Toast("Currently patching, cannot change apps.").Wait();
-                return;
-            }
-
-            _currentAppData = value;
-        }
-    }
-
     private static readonly UnityApplicationFinder.Data _dummyAppData = new("No app selected.", "Please choose one from the apps tab.", UnityApplicationFinder.Status.Unpatched, UnityApplicationFinder.Source.None, [], null);
     private static UnityApplicationFinder.Data? _currentAppData;
 
+    public static UnityApplicationFinder.Data CurrentAppData => _currentAppData ?? _dummyAppData;
+
+    /// <summary>
+    /// Selects the app to patch. Refused while a patch is running.
+    /// </summary>
+    public static bool TrySelectApp(UnityApplicationFinder.Data data)
+    {
+        if (PatchCoordinator.IsBusy)
+        {
+            _ = PopupHelper.Toast("Currently patching, cannot change apps.");
+            return false;
+        }
+
+        _currentAppData = data;
+        return true;
+    }
+
+    /// <summary>
+    /// Advanced patch options. Kept for the whole session so several apps can be patched with the same build.
+    /// </summary>
+    public static PatchOptions Options { get; internal set; } = PatchOptions.Default;
+
+    private static readonly TimeSpan _catalogLifetime = TimeSpan.FromMinutes(10);
+    private static (DateTime Fetched, IReadOnlyList<MelonDataBuild> Builds)? _catalog;
+    private static bool _nightlyWarningShown;
+
+    private bool _advancedExpanded;
+    private bool _permissionsExpanded;
+    private bool _syncingPermissions;
+
+    /// <summary>
+    /// One checkbox per optional game permission.
+    /// </summary>
+    public ObservableCollection<PermissionChoice> PermissionChoices { get; } = [];
+
+    /// <summary>
+    /// Plugins (custom patches) the next patch will run.
+    /// </summary>
+    public ObservableCollection<PluginItem> Plugins { get; } = [];
+    public string PluginsText => Plugin.Loaded.Count == 0 ? "None added" : $"{Plugin.Loaded.Count} added";
+
     public ICommand PatchTappedCommand { get; }
     public ICommand CustomPatchCommand { get; }
-    public ICommand PatchLocalTappedCommand { get; }
     public ICommand RestoreTappedCommand { get; }
+    public ICommand ToggleAdvancedCommand { get; }
+    public ICommand ChooseMelonDataCommand { get; }
+    public ICommand ChooseUnityDependenciesCommand { get; }
+    public ICommand ResetOptionsCommand { get; }
+
+    public bool AdvancedExpanded
+    {
+        get => _advancedExpanded;
+        set
+        {
+            if (_advancedExpanded == value)
+                return;
+            _advancedExpanded = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AdvancedHeader));
+        }
+    }
+
+    public bool PermissionsExpanded
+    {
+        get => _permissionsExpanded;
+        set
+        {
+            if (_permissionsExpanded == value)
+                return;
+            _permissionsExpanded = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PermissionsChevron));
+        }
+    }
+
+    public string PermissionsChevron => PermissionsExpanded ? "▴" : "▾";
+    public string PermissionsText => Options.PermissionsDescription;
+    public ICommand TogglePermissionsCommand { get; }
+
+    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(HasCustomOptions ? " (customized)" : "")}";
+    public string PatchButtonText => HasCustomOptions ? "Patch (custom options)" : "Patch";
+    public string MelonDataText => Options.MelonDataDescription;
+    public string UnityDependenciesText => Options.UnityDependenciesDescription;
+    public bool HasCustomOptions => !Options.IsDefault || Plugin.Loaded.Count > 0;
 
     public PatchAppPageViewModel()
     {
-        PatchTappedCommand = new Command(PatchWithoutLocalDeps);
-        CustomPatchCommand = new Command(SelectCustomPatch);
-        PatchLocalTappedCommand = new Command(SelectLocalDepsWithPatch);
-        RestoreTappedCommand = new Command(RestoreUnpatchedAPK);
-    }
+        PatchTappedCommand = new Command(async () => await DoPatch());
+        CustomPatchCommand = new Command(async () => { await SelectCustomPatch(); RefreshPlugins(); });
+        RestoreTappedCommand = new Command(async () => await RestoreUnpatchedAPK());
+        ToggleAdvancedCommand = new Command(() => AdvancedExpanded = !AdvancedExpanded);
+        ChooseMelonDataCommand = new Command(async () => await ChooseMelonData());
+        ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
+        ResetOptionsCommand = new Command(() => { Plugin.ClearPlugins(); SetOptions(PatchOptions.Default); RefreshPlugins(); });
+        TogglePermissionsCommand = new Command(() => PermissionsExpanded = !PermissionsExpanded);
+#if DEBUG
+        DebugHooks.RefreshPlugins = RefreshPlugins;
+        DebugHooks.ExpandOptions = () => MainThread.BeginInvokeOnMainThread(() => AdvancedExpanded = PermissionsExpanded = true);
+#endif
 
-    private async void PatchWithoutLocalDeps()
-    {
-        await DoPatch();
-    }
-
-    private async void SelectCustomPatch()
-    {
-        FilePickerFileType dllType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+        foreach (GamePermission permission in GamePermissions.Optional)
         {
-            { DevicePlatform.Android, [ "*/*" ] },
-            { DevicePlatform.WinUI, [ ".dll" ] }
+            PermissionChoice choice = new(permission);
+            choice.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PermissionChoice.IsSelected) && !_syncingPermissions)
+                    SetOptions(Options with { Permissions = PermissionChoices.Where(c => c.IsSelected).Select(c => c.Permission.Id).ToHashSet() });
+            };
+            PermissionChoices.Add(choice);
+        }
+
+        SyncPermissionChoices();
+    }
+
+    private void SyncPermissionChoices()
+    {
+        _syncingPermissions = true;
+        foreach (PermissionChoice choice in PermissionChoices)
+            choice.IsSelected = Options.EffectivePermissions.Contains(choice.Permission.Id);
+        _syncingPermissions = false;
+    }
+
+    /// <summary>
+    /// Rebuilds the plugin list; call when the page appears (plugins are cleared when an APK file is picked).
+    /// </summary>
+    public void RefreshPlugins()
+    {
+        string package = CurrentAppData.PackageName;
+        Plugins.Clear();
+        foreach (Plugin plugin in Plugin.Loaded)
+        {
+            string detail = string.IsNullOrEmpty(package) || CurrentAppData.Source == UnityApplicationFinder.Source.None
+                ? $"For {string.Join(", ", plugin.CompatiblePackages)}"
+                : plugin.CompatiblePackages.Contains(package) ? "Applies to this game"
+                : $"Doesn't apply to this game (made for {string.Join(", ", plugin.CompatiblePackages)})";
+            Plugins.Add(new PluginItem(plugin.Name, detail, new Command(() =>
+            {
+                Plugin.RemovePlugin(plugin.Name);
+                AppLog.Info($"Removed plugin {plugin.Name}");
+                RefreshPlugins();
+            })));
+        }
+
+        OnPropertyChanged(nameof(PluginsText));
+        OnPropertyChanged(nameof(HasCustomOptions));
+        OnPropertyChanged(nameof(AdvancedHeader));
+        OnPropertyChanged(nameof(PatchButtonText));
+    }
+
+    public record PluginItem(string Name, string Detail, ICommand RemoveCommand);
+
+    public class PermissionChoice(GamePermission permission) : BindableObject
+    {
+        private bool _isSelected;
+
+        public GamePermission Permission { get; } = permission;
+        public string Name => Permission.Name;
+        public string Description => Permission.Runtime ? $"{Permission.Description} The game or mod still has to ask for it." : Permission.Description;
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value)
+                    return;
+                _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    private void SetOptions(PatchOptions options)
+    {
+        Options = options;
+        AppLog.Info($"Patch options: MelonLoader = {options.MelonDataDescription}; Unity dependencies = {options.UnityDependenciesDescription}");
+        OnPropertyChanged(nameof(AdvancedHeader));
+        OnPropertyChanged(nameof(PatchButtonText));
+        OnPropertyChanged(nameof(MelonDataText));
+        OnPropertyChanged(nameof(UnityDependenciesText));
+        OnPropertyChanged(nameof(HasCustomOptions));
+        OnPropertyChanged(nameof(PermissionsText));
+        SyncPermissionChoices();
+    }
+
+    /// <summary>
+    /// Releases and nightlies, cached for a few minutes. Empty if GitHub can't be reached.
+    /// </summary>
+    public static async Task<IReadOnlyList<MelonDataBuild>> GetMelonBuildsAsync()
+    {
+        if (_catalog is { } cached && DateTime.UtcNow - cached.Fetched < _catalogLifetime)
+            return cached.Builds;
+
+        try
+        {
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+            Task<IReadOnlyList<MelonDataBuild>> releases = MelonDataCatalog.GetReleasesAsync(LemonDownloads.SharedClient, timeout.Token);
+            Task<IReadOnlyList<MelonDataBuild>> nightlies = MelonDataCatalog.GetNightliesAsync(LemonDownloads.SharedClient, cancellationToken: timeout.Token);
+            List<MelonDataBuild> builds = [.. await releases, .. await nightlies];
+            _catalog = (DateTime.UtcNow, builds);
+            return builds;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Couldn't list MelonLoader builds", ex);
+            return [];
+        }
+    }
+
+    private async Task ChooseMelonData()
+    {
+        IReadOnlyList<MelonDataBuild> builds = await GetMelonBuildsAsync();
+
+        List<string> labels = ["Latest release (default)", .. builds.Select(b => b.DisplayName), "Local melon_data zip..."];
+        string title = builds.Count == 0 ? "MelonLoader version (couldn't reach GitHub)" : "MelonLoader version";
+
+        int choice = await PopupHelper.Choose(title, labels);
+        if (choice < 0)
+            return;
+
+        if (choice == 0)
+            SetOptions(Options with { MelonBuild = null, MelonDataFile = null });
+        else if (choice == labels.Count - 1)
+            await ChooseLocalMelonData();
+        else
+        {
+            MelonDataBuild build = builds[choice - 1];
+            if (build.Kind == MelonDataKind.Nightly && !_nightlyWarningShown)
+            {
+                if (!await PopupHelper.TwoAnswerQuestion("Nightly builds are automatic builds of MelonLoader's development branches. They are untested and may not work at all. Use one?", "Nightly Build", "Use It", "Cancel"))
+                    return;
+                _nightlyWarningShown = true;
+            }
+
+            SetOptions(Options with { MelonBuild = build, MelonDataFile = null });
+        }
+    }
+
+    private async Task ChooseLocalMelonData()
+    {
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "application/zip" } },
+            { DevicePlatform.WinUI, new[] { ".zip" } }
         });
-
-        var result = await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = dllType });
-        
         if (result == null)
+            return;
+
+        PackageInspection inspection = await Task.Run(() => MelonDataPackage.Inspect(result.FullPath, FileSystem.Current.CacheDirectory));
+        if (!inspection.IsValid)
         {
-            await PopupHelper.Toast("No file selected.");
+            await PopupHelper.Toast(inspection.Summary);
             return;
         }
+
+        AppLog.Info($"Selected local MelonLoader data [ {result.FullPath} ]: {inspection.Summary}");
+        SetOptions(Options with { MelonBuild = null, MelonDataFile = result.FullPath });
+    }
+
+    private async Task ChooseUnityDependencies()
+    {
+        int choice = await PopupHelper.Choose("Unity dependencies", ["Automatic (default)", "Local zip or libunity.so..."]);
+        if (choice == 0)
+            SetOptions(Options with { UnityDependenciesFile = null });
+        else if (choice == 1)
+            await ChooseLocalUnityDependencies();
+    }
+
+    private async Task ChooseLocalUnityDependencies()
+    {
+        // .so files have no useful MIME type, so allow anything on Android and check the content instead
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "*/*" } },
+            { DevicePlatform.WinUI, new[] { ".zip", ".so" } }
+        });
+        if (result == null)
+            return;
+
+        PackageInspection inspection = await Task.Run(() => UnityDependencyPackage.Inspect(result.FullPath, FileSystem.Current.CacheDirectory));
+        if (!inspection.IsValid)
+        {
+            await PopupHelper.Toast(inspection.Summary);
+            return;
+        }
+
+        AppLog.Info($"Selected local Unity dependencies [ {result.FullPath} ]: {inspection.Summary}");
+        await PopupHelper.Toast($"Using {inspection.Summary}.", CommunityToolkit.Maui.Core.ToastDuration.Short);
+        SetOptions(Options with { UnityDependenciesFile = result.FullPath });
+    }
+
+    private static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
+    {
+        try
+        {
+            return await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = new FilePickerFileType(types) });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("File picker failed", ex);
+            await PopupHelper.Toast("Couldn't open the file picker.");
+            return null;
+        }
+    }
+
+    private static async Task SelectCustomPatch()
+    {
+        if (PatchCoordinator.IsBusy)
+        {
+            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
+            return;
+        }
+
+        FileResult? result = await PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "*/*" } },
+            { DevicePlatform.WinUI, new[] { ".dll" } }
+        });
+
+        if (result == null)
+            return;
 
         if (!result.FileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
@@ -65,102 +338,42 @@ public class PatchAppPageViewModel : BindableObject
             return;
         }
 
-        string patchPath = result.FullPath;
-
-        if (!File.Exists(patchPath))
+        if (!File.Exists(result.FullPath))
         {
             await PopupHelper.Toast("Selected file does not exist.");
             return;
         }
 
-        if (PatchRunner.IsPatching)
-        {
-            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
-            return;
-        }
-
-        bool loadResult = Plugin.LoadPlugin(patchPath, out bool added);
-
-        if (!loadResult)
+        Plugin[]? loaded = Plugin.LoadPlugin(result.FullPath, AppLog.Logger);
+        if (loaded == null)
         {
             await PopupHelper.Toast("Selected file is not a valid LemonLoader plugin.");
             return;
         }
 
-        await PopupHelper.Toast((added ? "Added " : "Removed ") + "selected plugin.");
+        AppLog.Info($"Added plugin(s) from {result.FileName}: {string.Join(", ", loaded.Select(p => p.Name))}");
+        await PopupHelper.Toast($"Added {string.Join(", ", loaded.Select(p => p.Name))}.");
     }
 
-    private async void SelectLocalDepsWithPatch()
+    private static async Task DoPatch()
     {
-        FilePickerFileType zipType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
-        {
-            { DevicePlatform.Android, [ "application/zip" ] },
-            { DevicePlatform.WinUI, [ ".zip" ] }
-        });
-
-        try
-        {
-            var result = await FilePicker.Default.PickAsync(new PickOptions() { FileTypes = zipType });
-            if (result != null)
-            {
-                try
-                {
-                    using FileStream apkStream = new(result.FullPath, FileMode.Open);
-                    using ZipArchive archive = new(apkStream, ZipArchiveMode.Read);
-
-                    bool hasArm64Dir = archive.Entries.Any(a => a.FullName.Contains("arm64-v8a"));
-
-                    if (!hasArm64Dir)
-                    {
-                        await PopupHelper.Toast("Selected zip does not contain ARM64 libraries and cannot be used.");
-                        return;
-                    }
-
-                    var unityLib = archive.GetEntry("Libs/arm64-v8a/libunity.so") ?? archive.GetEntry("arm64-v8a/libunity.so");
-
-                    if (unityLib == null)
-                    {
-                        await PopupHelper.Toast("Selected zip does not contain libunity.so and cannot be used.");
-                        return;
-                    }
-
-                    await DoPatch(result.FullPath);
-                }
-                catch (Exception ex)
-                {
-                    await PopupHelper.Toast("Selected zip is invalid.");
-
-                    System.Diagnostics.Debug.WriteLine(ex);
-
-                    return;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine(ex);
-        }
-    }
-
-    private static async Task DoPatch(string? localDepsPath = null)
-    {
-        if (PatchRunner.IsPatching)
-        {
-            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
-            return;
-        }
-
         if (_currentAppData == null)
         {
             await PopupHelper.Toast("No app selected.", CommunityToolkit.Maui.Core.ToastDuration.Short);
             return;
         }
 
-        await PatchRunner.Begin(CurrentAppData, localDepsPath);
+        await PatchCoordinator.PatchAsync(_currentAppData, Options);
     }
 
-    private async void RestoreUnpatchedAPK()
+    private static async Task RestoreUnpatchedAPK()
     {
-        await PatchRunner.BeginRestore(CurrentAppData);
+        if (_currentAppData == null)
+        {
+            await PopupHelper.Toast("No app selected.", CommunityToolkit.Maui.Core.ToastDuration.Short);
+            return;
+        }
+
+        await PatchCoordinator.RestoreAsync(_currentAppData);
     }
 }
