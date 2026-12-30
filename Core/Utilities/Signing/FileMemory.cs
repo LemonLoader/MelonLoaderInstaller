@@ -69,6 +69,31 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
             WriteBytes(BitConverter.GetBytes(value));
         }
 
+        public ushort ReadUShort()
+        {
+            return BitConverter.ToUInt16(ReadBytes(2), 0);
+        }
+
+        public void WriteUShort(ushort value)
+        {
+            WriteBytes(BitConverter.GetBytes(value));
+        }
+
+        /// <summary>
+        /// Copies <paramref name="count"/> bytes from the current position to <paramref name="destination"/>, in chunks.
+        /// </summary>
+        public void CopyTo(FileMemory destination, long count)
+        {
+            byte[] buffer = new byte[Math.Min(count, 1024 * 1024)];
+            while (count > 0)
+            {
+                int chunk = (int)Math.Min(count, buffer.Length);
+                Stream.ReadExactly(buffer, 0, chunk);
+                destination.Stream.Write(buffer, 0, chunk);
+                count -= chunk;
+            }
+        }
+
         public int ReadInt()
         {
             return BitConverter.ToInt32(ReadBytes(4), 0);

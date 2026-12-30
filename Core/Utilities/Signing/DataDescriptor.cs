@@ -1,36 +1,33 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace MelonLoader.Installer.Core.Utilities.Signing
+﻿namespace MelonLoader.Installer.Core.Utilities.Signing
 {
     public class DataDescriptor
     {
-        public static readonly int SIGNATURE = 0x08074b50;
+        public static readonly uint SIGNATURE = 0x08074b50;
 
-        public int CRC32 { get; set; }
-        public int CompressedSize { get; set; }
-        public int UncompressedSize { get; set; }
+        /// <summary>
+        /// The signature is optional in the zip format; written back only if it was there.
+        /// </summary>
+        public bool HasSignature { get; set; }
+        public uint CRC32 { get; set; }
+        public uint CompressedSize { get; set; }
+        public uint UncompressedSize { get; set; }
 
         public DataDescriptor(FileMemory memory)
         {
-            int signature = memory.ReadInt();
-            if(signature != SIGNATURE)
-                throw new Exception("Invalid DataDescriptor signature " + signature.ToString("X4"));
-            CRC32 = memory.ReadInt();
-            CompressedSize = memory.ReadInt();
-            UncompressedSize = memory.ReadInt();
+            uint first = memory.ReadUInt();
+            HasSignature = first == SIGNATURE;
+            CRC32 = HasSignature ? memory.ReadUInt() : first;
+            CompressedSize = memory.ReadUInt();
+            UncompressedSize = memory.ReadUInt();
         }
 
         public void Write(FileMemory memory)
         {
-            memory.WriteInt(SIGNATURE);
-            memory.WriteInt(CRC32);
-            memory.WriteInt(CompressedSize);
-            memory.WriteInt(UncompressedSize);
+            if (HasSignature)
+                memory.WriteUInt(SIGNATURE);
+            memory.WriteUInt(CRC32);
+            memory.WriteUInt(CompressedSize);
+            memory.WriteUInt(UncompressedSize);
         }
-
     }
 }

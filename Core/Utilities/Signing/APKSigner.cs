@@ -216,24 +216,10 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
 
         private void SignV2(string path)
         {
-            FileStream fs = new(path, FileMode.Open);
+            FileStream fs = new(path, FileMode.Open, FileAccess.ReadWrite);
             using FileMemory memory = new(fs);
-            using MemoryStream ms = new();
-            using FileMemory outMemory = new(ms);
-            memory.Position = memory.Length() - 22;
-            while (memory.ReadInt() != EndOfCentralDirectory.SIGNATURE)
-            {
-                memory.Position -= 4 + 1;
-            }
-            memory.Position -= 4;
-            var eocdPosition = memory.Position;
-            EndOfCentralDirectory eocd = new(memory);
-            if (eocd == null)
-                return;
-            var cd = eocd.OffsetOfCD;
-            memory.Position = cd - 16 - 8;
-            var d = memory.ReadULong();
-            var d2 = memory.ReadString(16);
+            EndOfCentralDirectory eocd = EndOfCentralDirectory.Find(memory, out long eocdPosition);
+            long cd = eocd.OffsetOfCD;
             var section1 = GetSectionDigests(fs, 0, cd);
             var section3 = GetSectionDigests(fs, cd, eocdPosition);
             var section4 = GetSectionDigests(fs, eocdPosition, fs.Length);
@@ -247,7 +233,7 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
             bytes[2] = sizeBytes[1];
             bytes[3] = sizeBytes[2];
             bytes[4] = sizeBytes[3];
-            var digest = _sha.ComputeHash([.. bytes, .. digestChunks.Aggregate((a, b) => a.Concat(b).ToArray())]);
+            var digest = _sha.ComputeHash([.. bytes, .. digestChunks.SelectMany(chunk => chunk)]);
 
             uint algorithm = 0x0103;
 
@@ -275,28 +261,27 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
             APKSigningBlock signingBlock = new();
             signingBlock.Values.Add(block.ToIDValuePair());
 
-            fs.Position = 0;
-            outMemory.WriteBytes(memory.ReadBytes(cd));
-            signingBlock.Write(outMemory);
-            eocd.OffsetOfCD = (int)ms.Position;
-            outMemory.WriteBytes(memory.ReadBytes((int)(eocdPosition - cd)));
-            eocd.Write(outMemory);
-
-            fs.SetLength(0);
-            ms.Position = 0;
-            ms.CopyTo(fs);
-            fs.Close();
+            // The signing block goes between the entries and the central directory; only the central directory is buffered.
+            memory.Position = cd;
+            byte[] centralDirectory = memory.ReadBytes(checked((int)(eocdPosition - cd)));
+            fs.SetLength(cd);
+            memory.Position = cd;
+            signingBlock.Write(memory);
+            eocd.OffsetOfCD = APKAligner.ToZipOffset(memory.Position);
+            memory.WriteBytes(centralDirectory);
+            eocd.Write(memory);
         }
 
         private List<byte[]> GetSectionDigests(FileStream fs, long startOffset, long endOffset)
         {
             var digests = new List<byte[]>();
             int chunkSize = 1024 * 1024;
+            byte[] buffer = new byte[1 + 4 + chunkSize];
             for (long i = startOffset; i < endOffset; i += chunkSize)
             {
                 fs.Position = i;
                 var size = Math.Min(endOffset - i, chunkSize);
-                byte[] bytes = new byte[1 + 4 + size];
+                byte[] bytes = buffer;
                 bytes[0] = 0xa5;
                 byte[] sizeBytes = BitConverter.GetBytes((uint)size);
                 bytes[1] = sizeBytes[0];
@@ -304,7 +289,7 @@ namespace MelonLoader.Installer.Core.Utilities.Signing
                 bytes[3] = sizeBytes[2];
                 bytes[4] = sizeBytes[3];
                 fs.ReadExactly(bytes, 5, (int)size);
-                digests.Add(_sha.ComputeHash(bytes));
+                digests.Add(_sha.ComputeHash(bytes, 0, 5 + (int)size));
             }
             return digests;
         }

@@ -1,50 +1,67 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.IO;
 
 namespace MelonLoader.Installer.Core.Utilities.Signing
 {
     public class EndOfCentralDirectory
     {
+        public static readonly uint SIGNATURE = 0x06054b50;
 
-        public static readonly int SIGNATURE = 0x06054b50;
-        public short NumberOfDisk { get; set; }
-        public short CDStartDisk { get; set; }
-        public short NumberOfCDsOnDisk { get; set; }
-        public short NumberOfCDs { get; set; }
-        public int SizeOfCD { get; set; }
-        public int OffsetOfCD { get; set; }
-        public string Comment { get; set; }
+        private const int FixedSize = 22;
+
+        public ushort NumberOfDisk { get; set; }
+        public ushort CDStartDisk { get; set; }
+        public ushort NumberOfCDsOnDisk { get; set; }
+        public ushort NumberOfCDs { get; set; }
+        public uint SizeOfCD { get; set; }
+        public uint OffsetOfCD { get; set; }
+        public byte[] Comment { get; set; }
 
         public EndOfCentralDirectory(FileMemory memory)
         {
-            int signature = memory.ReadInt();
-            if(signature != SIGNATURE)
-                throw new Exception("Invalid EndOfCentralDirectory signature " + signature.ToString("X4"));
-            NumberOfDisk = memory.ReadShort();
-            CDStartDisk = memory.ReadShort();
-            NumberOfCDsOnDisk = memory.ReadShort();
-            NumberOfCDs = memory.ReadShort();
-            SizeOfCD = memory.ReadInt();
-            OffsetOfCD = memory.ReadInt();
-            var commentLength = memory.ReadShort();
-            Comment = memory.ReadString(commentLength);
+            uint signature = memory.ReadUInt();
+            if (signature != SIGNATURE)
+                throw new InvalidDataException("Invalid EndOfCentralDirectory signature " + signature.ToString("X8"));
+
+            NumberOfDisk = memory.ReadUShort();
+            CDStartDisk = memory.ReadUShort();
+            NumberOfCDsOnDisk = memory.ReadUShort();
+            NumberOfCDs = memory.ReadUShort();
+            SizeOfCD = memory.ReadUInt();
+            OffsetOfCD = memory.ReadUInt();
+            ushort commentLength = memory.ReadUShort();
+            Comment = memory.ReadBytes(commentLength);
+        }
+
+        /// <summary>
+        /// Finds and reads the end of central directory record, searching back over a possible comment.
+        /// </summary>
+        public static EndOfCentralDirectory Find(FileMemory memory, out long position)
+        {
+            long lowest = System.Math.Max(0, memory.Length() - FixedSize - ushort.MaxValue);
+            for (position = memory.Length() - FixedSize; position >= lowest; position--)
+            {
+                memory.Position = position;
+                if (memory.ReadUInt() == SIGNATURE)
+                {
+                    memory.Position = position;
+                    return new EndOfCentralDirectory(memory);
+                }
+            }
+
+            throw new InvalidDataException("Not a valid APK: no end of central directory record was found.");
         }
 
         public void Write(FileMemory memory)
         {
-            memory.WriteInt(SIGNATURE);
-            memory.WriteShort(NumberOfDisk);
-            memory.WriteShort(CDStartDisk);
-            memory.WriteShort(NumberOfCDsOnDisk);
-            memory.WriteShort(NumberOfCDs);
-            memory.WriteInt(SizeOfCD);
-            memory.WriteInt(OffsetOfCD);
-            memory.WriteShort((short)FileMemory.StringLength(Comment));
-            memory.WriteString(Comment);
+            memory.WriteUInt(SIGNATURE);
+            memory.WriteUShort(NumberOfDisk);
+            memory.WriteUShort(CDStartDisk);
+            memory.WriteUShort(NumberOfCDsOnDisk);
+            memory.WriteUShort(NumberOfCDs);
+            memory.WriteUInt(SizeOfCD);
+            memory.WriteUInt(OffsetOfCD);
+            memory.WriteUShort((ushort)Comment.Length);
+            memory.WriteBytes(Comment);
         }
-
     }
 }
