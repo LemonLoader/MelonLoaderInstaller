@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MelonLoader.Installer.App.Views.ModDetailsPage"
+             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             xmlns:views="clr-namespace:MelonLoader.Installer.App.Views"
+             x:DataType="viewmodels:ModDetailsViewModel">
+    <Grid RowDefinitions="Auto, *, Auto">
+        <Label Text="‹ Back"
+               AutomationId="ModDetailsBack"
+               TextColor="{StaticResource Light}"
+               FontSize="15"
+               HorizontalOptions="Start"
+               Padding="20,16,20,10">
+            <Label.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding BackCommand}" />
+            </Label.GestureRecognizers>
+        </Label>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout>
+                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="14" Padding="20,0,20,14">
+                    <views:ModTile BindingContext="{Binding Item}" WidthRequest="64" HeightRequest="64" />
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                        <Label Text="{Binding Item.Name}"
+                               TextColor="{StaticResource Light}"
+                               FontAttributes="Bold"
+                               FontSize="19" />
+                        <Label Text="{Binding Byline}"
+                               TextColor="{StaticResource ExtraLight}"
+                               FontSize="12" />
+                        <Label Text="{Binding Item.Badge}"
+                               TextColor="{Binding Item.BadgeColor}"
+                               FontAttributes="Bold"
+                               FontSize="11" />
+                    </VerticalStackLayout>
+                </Grid>
+
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Banners}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="viewmodels:ModDetailsViewModel+Banner">
+                            <Border BackgroundColor="{Binding Background}"
+                                    Stroke="{Binding Stroke}"
+                                    StrokeShape="RoundRectangle 12"
+                                    Padding="12,9"
+                                    Margin="20,0,20,8">
+                                <Label Text="{Binding Text}" TextColor="{Binding TextColor}" FontSize="13" />
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <Label Text="{Binding Description}"
+                       TextColor="{StaticResource ExtraLight}"
+                       FontSize="14"
+                       Padding="22,4,22,14" />
+
+                <VerticalStackLayout IsVisible="{Binding HasNeeds}">
+                    <Label Text="NEEDS"
+                           TextColor="{StaticResource Light}"
+                           Opacity="0.7"
+                           FontSize="11"
+                           FontAttributes="Bold"
+                           Padding="24,0,24,8" />
+                    <Border Style="{StaticResource Card}">
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Needs}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:ModDetailsViewModel+Need">
+                                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10" Padding="2,5">
+                                        <Label Text="{Binding Name}" TextColor="{StaticResource Light}" FontSize="13" LineBreakMode="TailTruncation" />
+                                        <Label Grid.Column="1" Text="{Binding State}" TextColor="{StaticResource ExtraLight}" FontSize="12" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <Border Style="{StaticResource PrimaryButton}"
+                        AutomationId="ModInstallButton"
+                        IsVisible="{Binding CanInstall}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding InstallCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label Text="{Binding InstallText}" Style="{StaticResource PrimaryButtonLabel}" />
+                </Border>
+                <Border Style="{StaticResource SecondaryButton}"
+                        Margin="20,0,20,10"
+                        IsVisible="{Binding CanReinstall}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding InstallCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Reinstall" Style="{StaticResource SecondaryButtonLabel}" />
+                </Border>
+                <Border Style="{StaticResource SecondaryButton}"
+                        AutomationId="ModRemoveButton"
+                        Margin="20,0,20,10"
+                        IsVisible="{Binding IsInstalled}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Item.RemoveCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Remove" Style="{StaticResource SecondaryButtonLabel}" />
+                </Border>
+
+                <Label Text="{Binding PageText}"
+                       IsVisible="{Binding HasPage}"
+                       TextColor="{StaticResource Light}"
+                       TextDecorations="Underline"
+                       FontSize="13"
+                       HorizontalOptions="Start"
+                       Padding="24,4,24,20">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenPageCommand}" />
+                    </Label.GestureRecognizers>
+                </Label>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <views:ModJobView Grid.Row="2" BindingContext="{Binding Job}" />
+    </Grid>
+</ContentPage>

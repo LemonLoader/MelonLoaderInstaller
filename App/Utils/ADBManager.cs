@@ -31,6 +31,7 @@ internal static class ADBManager
     private static string? _adbExePath;
 
     public static bool HasPrimaryDevice => _deviceData != null;
+    public static DeviceData? PrimaryDevice => _deviceData;
 
     private static AdbClient Client
     {
@@ -104,7 +105,7 @@ internal static class ADBManager
 
     public static bool IsArm64(DeviceData deviceData) => TryGetProp(deviceData, "ro.product.cpu.abilist64").Contains("arm64-v8a");
 
-    private static string TryGetProp(DeviceData device, string prop)
+    public static string TryGetProp(DeviceData device, string prop)
     {
         try
         {
@@ -254,6 +255,23 @@ internal static class ADBManager
     }
 
     /// <summary>
+    /// Copies a file to the device. Its folder has to exist.
+    /// </summary>
+    public static async Task PushFile(DeviceData device, string localPath, string devicePath, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using SyncService service = new(device);
+            await using FileStream stream = File.OpenRead(localPath);
+            await service.PushAsync(stream, devicePath, UnixFileStatus.AccessPermissions, DateTimeOffset.Now, null, cancellationToken: cancellationToken);
+        }
+        catch (AdbException ex)
+        {
+            throw new IOException($"Failed to copy {devicePath} to the device: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
     /// Pulls one file. Throws if it can't, since callers rely on the file existing afterwards.
     /// </summary>
     public static async Task PullFileToPath(string devicePath, string destinationPath, CancellationToken cancellationToken = default)
@@ -382,13 +400,13 @@ internal static class ADBManager
     }
 
     /// <summary>
-    /// Runs a shell command on the device and throws if it exits non-zero.
+    /// Runs a shell command on the device (the primary one by default) and throws if it exits non-zero.
     /// </summary>
-    private static async Task<string> RunShell(string command, IPatchLogger? logger = null, bool throwOnError = true)
+    public static async Task<string> RunShell(string command, IPatchLogger? logger = null, bool throwOnError = true, DeviceData? device = null, CancellationToken cancellationToken = default)
     {
         // The exit code decides failure; the library would otherwise throw on any output that looks like an error
         ConsoleOutputReceiver receiver = new() { ParsesErrors = false };
-        await Client.ExecuteRemoteCommandAsync($"{command} 2>&1; echo \"exit=$?\"", RequireDevice(), receiver);
+        await Client.ExecuteRemoteCommandAsync($"{command} 2>&1; echo \"exit=$?\"", device ?? RequireDevice(), receiver, cancellationToken);
         string output = receiver.ToString().Trim();
 
         int marker = output.LastIndexOf("exit=", StringComparison.Ordinal);

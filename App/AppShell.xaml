@@ -37,5 +37,11 @@
              Route="PatchAppPage">
             <ShellContent ContentTemplate="{DataTemplate views:PatchAppPage}" />
         </Tab>
+        <Tab x:Name="ModsTab"
+             Title="Mods"
+             Icon="{utils:Icon Puzzle}"
+             Route="ModsPage">
+            <ShellContent ContentTemplate="{DataTemplate views:ModsPage}" />
+        </Tab>
     </TabBar>
 </Shell>

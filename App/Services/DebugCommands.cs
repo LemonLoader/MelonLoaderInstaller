@@ -27,6 +27,13 @@ public static class DebugCommands
           devices               (Windows) list ADB devices
           device <serial>       (Windows) select an ADB device
           refresh               rescan apps
+          mods [installed] [search]   list the selected game's mods (needs the Mods tab opened once)
+          modinstall <id> | modremove <id> | modopen <id>
+          modupdate             update all mods
+          modsource <owner/repo>|thunderstore <community>   add a source to the selected game
+          modsources            open the sources page
+          modindex <url|folder>   use another mod index; empty for the default
+          modfake <folder> [package] [unpatched]   select a made-up game whose mods are in a local folder
           expand                open the Patcher page's advanced options and permission list
           probe <dir>           check whether the app can list/read/write a directory (storage access testing)
         """;
@@ -143,6 +150,7 @@ public static class DebugCommands
                 {
                     "permissions" => nameof(PermissionSetupPage),
                     "patcher" or "patch" => nameof(PatchAppPage),
+                    "mods" => nameof(ModsPage),
                     "devices" or "adb" => nameof(SelectADBDevicePage),
                     _ => nameof(MainPage),
                 };
@@ -213,6 +221,83 @@ public static class DebugCommands
             case "unplugin":
                 Reply(Plugin.RemovePlugin(arg) ? $"removed {arg}" : $"no plugin named {arg}");
                 DebugHooks.RefreshPlugins?.Invoke();
+                break;
+
+            case "mods":
+                bool installedOnly = arg.StartsWith("installed", StringComparison.Ordinal);
+                DebugHooks.ShowMods?.Invoke(installedOnly, installedOnly ? "" : arg);
+                if (ModManager.Current is not GameMods list)
+                {
+                    Reply("no mods loaded");
+                    break;
+                }
+                Reply($"{list.App.PackageName} v{list.GameVersion} at {list.Location}: {list.Catalog.Mods.Count} mods, index={list.InIndex} {list.IndexProblem} {list.InstalledProblem}");
+                foreach (var source in list.Sources)
+                    Reply($"source {source.Config.Id}: {source.State} {source.Contents.Mods.Count} {source.Problem}");
+                foreach (var mod in list.Installed.Mods)
+                    Reply($"installed {mod.Id} {mod.Version} ({mod.Files.Count} files){(list.Catalog.FindUpdate(mod) is { } u ? $" -> {u.Version}" : "")}");
+                foreach (string manual in list.ManualFiles)
+                    Reply($"manual {manual}");
+                break;
+
+            case "modinstall":
+                if (ModManager.Current?.Catalog.Find(arg) is not { } wanted)
+                {
+                    Reply($"no mod {arg}");
+                    break;
+                }
+                await ModManager.InstallAsync(ModManager.Current, [wanted]);
+                Reply($"modinstall: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modupdate":
+                if (ModManager.Current is { } outdated)
+                    await ModManager.InstallAsync(outdated, outdated.Updates);
+                Reply($"modupdate: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modremove":
+                if (ModManager.Current?.FindInstalled(arg) is not { } unwanted)
+                {
+                    Reply($"{arg} isn't installed");
+                    break;
+                }
+                await ModManager.RemoveAsync(ModManager.Current, unwanted);
+                Reply($"modremove: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modopen":
+                await Shell.Current.Navigation.PushAsync(new ModDetailsPage(arg));
+                break;
+
+            case "modsources":
+                await Shell.Current.Navigation.PushAsync(new ModSourcesPage());
+                break;
+
+            case "modsource":
+                if (ModManager.Current is not GameMods target)
+                {
+                    Reply("no mods loaded");
+                    break;
+                }
+                string? problem = await ModManager.AddUserSourceAsync(target, arg.StartsWith("thunderstore ", StringComparison.Ordinal)
+                    ? new() { Type = "thunderstore", Community = arg[13..] }
+                    : new() { Type = "github", Repo = arg });
+                await ModManager.LoadAsync(target.App, false, CancellationToken.None);
+                Reply($"modsource: {problem ?? "added"}");
+                break;
+
+            case "modindex":
+                ModManager.IndexLocation = arg;
+                Reply($"mod index: {ModManager.IndexLocation}");
+                break;
+
+            case "modfake":
+                string[] fakeArgs = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                ModManager.DebugFolder = fakeArgs[0];
+                PatchAppPageViewModel.TrySelectApp(new("Test Game", fakeArgs.ElementAtOrDefault(1) ?? "com.StressLevelZero.BONELAB",
+                    fakeArgs.Contains("unpatched") ? UnityApplicationFinder.Status.Unpatched : UnityApplicationFinder.Status.Patched, UnityApplicationFinder.Source.ADB, [], null));
+                Shell.Current.GoToTabOnFirst(nameof(ModsPage));
                 break;
 
             case "expand":
@@ -324,6 +409,7 @@ public static class DebugHooks
 {
     public static Action? RefreshApps { get; set; }
     public static Action? ExpandOptions { get; set; }
+    public static Action<bool, string>? ShowMods { get; set; }
     public static Action? RefreshPlugins { get; set; }
     public static bool? AutoAnswer { get; set; }
 }

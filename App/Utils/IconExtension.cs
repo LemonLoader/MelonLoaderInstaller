@@ -12,6 +12,7 @@ public enum AppIcon
     Package = 0xE7B8,
     SDCard = 0xE7F1,
     Refresh = 0xE72C,
+    Puzzle = 0xEA86,
 }
 
 [ContentProperty(nameof(Glyph))]

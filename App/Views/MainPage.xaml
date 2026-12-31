@@ -65,7 +65,7 @@
                                                       CommandParameter="{Binding}" />
                             </Border.GestureRecognizers>
                             <Grid RowDefinitions="Auto,Auto"
-                                  ColumnDefinitions="100,*">
+                                  ColumnDefinitions="100,*,Auto">
                                 <Image Grid.RowSpan="2"
                                        Source="{Binding RawIconData, Mode=OneTime, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                        Aspect="AspectFill"
@@ -89,6 +89,14 @@
                                        Text="{Binding PackageName, Mode=OneTime}"
                                        FontAttributes="Italic"
                                        LineBreakMode="TailTruncation" />
+                                <Button Grid.RowSpan="2"
+                                        Grid.Column="2"
+                                        Text="Mods"
+                                        IsVisible="{Binding IsPatched, Mode=OneTime}"
+                                        AutomationId="ModsButton"
+                                        Style="{StaticResource SmallOutlineButton}"
+                                        Command="{Binding BindingContext.ModsTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                                        CommandParameter="{Binding}" />
                             </Grid>
                         </Border>
                     </ContentView>

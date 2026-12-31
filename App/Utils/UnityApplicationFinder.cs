@@ -155,10 +155,11 @@ namespace MelonLoader.Installer.App.Utils
             public byte[] RawIconData { get; private set; }
             public string AppName { get; private set; }
             public string PackageName { get; private set; }
-            public Status Status { get; private set; }
+            public Status Status { get; internal set; }
             public Source Source { get; private set; }
             public string[] APKPaths { get; private set; }
 
+            public bool IsPatched => Status == Status.Patched;
             public string StatusString => Status == Status.Unpatched ? "" : " • " + Status.ToString().ToUpper();
 
             public bool HasBackup

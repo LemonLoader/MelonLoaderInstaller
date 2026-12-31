@@ -7,7 +7,7 @@
              x:DataType="viewmodels:PatchingConsoleViewModel"
              Shell.TabBarIsVisible="False">
 
-    <Grid RowDefinitions="Auto, Auto, *, Auto, Auto"
+    <Grid RowDefinitions="Auto, Auto, *, Auto, Auto, Auto"
           Padding="0,0,0,10">
         <Grid Grid.Row="0"
               ColumnDefinitions="*, Auto"
@@ -96,6 +96,17 @@
         </Grid>
 
         <Border Grid.Row="4"
+                AutomationId="GetModsButton"
+                IsVisible="{Binding OffersMods}"
+                Style="{StaticResource PrimaryButton}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding GetModsCommand}" />
+            </Border.GestureRecognizers>
+            <Label Text="Get mods"
+                   Style="{StaticResource PrimaryButtonLabel}" />
+        </Border>
+
+        <Border Grid.Row="5"
                 AutomationId="GoBackButton"
                 IsVisible="{Binding IsFinished}"
                 Style="{StaticResource PrimaryButton}">

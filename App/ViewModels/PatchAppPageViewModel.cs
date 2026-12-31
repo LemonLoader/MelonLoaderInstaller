@@ -23,6 +23,10 @@ public class PatchAppPageViewModel : BindableObject
             return false;
         }
 
+        // A mod's page would still be about the previous game
+        if (_currentAppData != data)
+            _ = Shell.Current.CloseOpenedPages(nameof(Views.ModsPage));
+
         _currentAppData = data;
         return true;
     }

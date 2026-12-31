@@ -11,6 +11,7 @@ public class MainPageViewModel : BindableObject
     public ObservableCollection<UnityApplicationFinder.Data> Items { get; } = [];
 
     public ICommand ItemTappedCommand { get; }
+    public ICommand ModsTappedCommand { get; }
     public ICommand SelectAPKButtonCommand { get; }
     public ICommand RefreshCommand { get; }
 
@@ -30,7 +31,8 @@ public class MainPageViewModel : BindableObject
 
     public MainPageViewModel()
     {
-        ItemTappedCommand = new Command<UnityApplicationFinder.Data>(async item => await OnItemTapped(item));
+        ItemTappedCommand = new Command<UnityApplicationFinder.Data>(async item => await OnItemTapped(item, nameof(PatchAppPage)));
+        ModsTappedCommand = new Command<UnityApplicationFinder.Data>(async item => await OnItemTapped(item, nameof(ModsPage)));
         SelectAPKButtonCommand = new Command(async () => await OnTapSelectAPKButton());
         RefreshCommand = new Command(StartAppSearch);
 
@@ -172,7 +174,7 @@ public class MainPageViewModel : BindableObject
         }
     }
 
-    private static async Task OnItemTapped(UnityApplicationFinder.Data item)
+    private static async Task OnItemTapped(UnityApplicationFinder.Data item, string page)
     {
         if (item.Status == UnityApplicationFinder.Status.Unsupported)
         {
@@ -188,6 +190,6 @@ public class MainPageViewModel : BindableObject
         }
 
         if (PatchAppPageViewModel.TrySelectApp(item))
-            Shell.Current.GoToTabOnFirst(nameof(PatchAppPage));
+            Shell.Current.GoToTabOnFirst(page);
     }
 }

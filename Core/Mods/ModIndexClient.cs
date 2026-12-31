@@ -93,7 +93,8 @@ public sealed class ModIndexClient(HttpClient client, string cacheDirectory, str
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotModified)
                 return Parse(await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false), type);
-            response.EnsureSuccessStatusCode();
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"{url.Host} answered with HTTP {(int)response.StatusCode}.", null, response.StatusCode);
 
             string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             T value = Parse(text, type);
