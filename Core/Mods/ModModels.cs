@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -39,6 +42,64 @@ public sealed class ModGame
 
     /// <summary>What each source contained when the index was last built, by source ID.</summary>
     public Dictionary<string, ModSourceContents> Cache { get; set; } = [];
+
+    /// <summary>
+    /// Combines what several indexes say about a game. Where they disagree the first one wins; warnings and
+    /// dependencies add up. A source more than one of them has is only used once.
+    /// </summary>
+    /// <param name="games">The game in each index, with the index's location.</param>
+    public static ModGame Merge(IReadOnlyList<(string Index, ModGame Game)> games)
+    {
+        ModGame merged = new() { Name = games.Select(g => g.Game.Name).FirstOrDefault(n => n.Length > 0) ?? "" };
+        foreach ((string index, ModGame game) in games)
+        {
+            // Installed mods are remembered by source ID, so two different sources can't share one
+            Dictionary<string, string> ids = new(StringComparer.OrdinalIgnoreCase);
+            List<ModSourceConfig> added = [];
+            foreach (ModSourceConfig source in game.Sources)
+            {
+                if (merged.Sources.FirstOrDefault(s => s.IsSameAs(source)) is ModSourceConfig existing)
+                {
+                    ids[source.Id] = existing.Id;
+                    continue;
+                }
+                ids[source.Id] = merged.Sources.Any(s => s.Id.Equals(source.Id, StringComparison.OrdinalIgnoreCase))
+                    ? $"{source.Id}@{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(index)))[..8]}"
+                    : source.Id;
+                added.Add(source.WithId(ids[source.Id]));
+            }
+            merged.Sources.AddRange(added);
+
+            string NewId(string id)
+            {
+                int colon = id.IndexOf(':');
+                return colon > 0 && ids.TryGetValue(id[..colon], out string? source) ? source + id[colon..] : id;
+            }
+
+            merged.Packages = merged.Packages.Union(game.Packages).ToList();
+            merged.IgnoreDependencies = merged.IgnoreDependencies.Union(game.IgnoreDependencies, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach ((string source, ModSourceContents contents) in game.Cache)
+                merged.Cache.TryAdd(ids.GetValueOrDefault(source, source), contents);
+
+            foreach ((string id, ModOverride info) in game.Mods)
+            {
+                ModOverride first = merged.Mods.GetValueOrDefault(NewId(id)) ?? new();
+                merged.Mods[NewId(id)] = new()
+                {
+                    Featured = first.Featured || info.Featured,
+                    Hidden = first.Hidden || info.Hidden,
+                    DependsOn = first.DependsOn.Union(info.DependsOn.Select(NewId), StringComparer.OrdinalIgnoreCase).ToList(),
+                    ReplacedBy = first.ReplacedBy ?? (info.ReplacedBy == null ? null : NewId(info.ReplacedBy)),
+                    Warnings = [.. first.Warnings, .. info.Warnings.Where(w => first.Warnings.All(f => f.Text != w.Text))],
+                    Name = first.Name ?? info.Name,
+                    Description = first.Description ?? info.Description,
+                    Icon = first.Icon ?? info.Icon,
+                    Root = first.Root ?? info.Root,
+                };
+            }
+        }
+        return merged;
+    }
 }
 
 public sealed class ModSourceConfig
@@ -63,6 +124,24 @@ public sealed class ModSourceConfig
     /// <summary>GitHub: regex for the release asset to install. The first .zip or .dll without it.</summary>
     public string? Asset { get; set; }
     public bool Prerelease { get; set; }
+
+    /// <summary>
+    /// Whether both list the same mods from the same place. Categories only filter them, so they don't count.
+    /// </summary>
+    public bool IsSameAs(ModSourceConfig other) =>
+        Type == other.Type
+        && string.Equals(Community, other.Community, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Repo, other.Repo, StringComparison.OrdinalIgnoreCase)
+        && Asset == other.Asset
+        && Prerelease == other.Prerelease
+        && (Community != null || Repo != null || Id == other.Id);
+
+    public ModSourceConfig WithId(string id)
+    {
+        ModSourceConfig copy = (ModSourceConfig)MemberwiseClone();
+        copy.Id = id;
+        return copy;
+    }
 
     [JsonIgnore]
     public string DisplayName => Name ?? (Type == Thunderstore ? $"Thunderstore · {Community}" : Repo ?? Id);

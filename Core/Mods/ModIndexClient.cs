@@ -35,6 +35,36 @@ public sealed class ModIndexClient(HttpClient client, string cacheDirectory, str
     private static readonly TimeSpan _publishedLifetime = TimeSpan.FromDays(2);
     private static readonly TimeSpan _liveLifetime = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Tidies up an address or folder the user entered.
+    /// </summary>
+    /// <returns>Null if it's neither an https address nor a folder that exists.</returns>
+    public static string? ParseLocation(string? text)
+    {
+        text = text?.Trim().Trim('"') ?? "";
+        if (text.EndsWith("/index.json", StringComparison.OrdinalIgnoreCase) || text.EndsWith("\\index.json", StringComparison.OrdinalIgnoreCase))
+            text = text[..^"index.json".Length];
+        if (Path.IsPathFullyQualified(text))
+            return Directory.Exists(text) ? text : null;
+        if (!text.Contains("://"))
+            text = "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out Uri? url) && url.Scheme == Uri.UriSchemeHttps && url.Host.Contains('.')
+            ? url.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/" : null;
+    }
+
+    /// <returns>How many games the index has. Throws if there is no index at the location.</returns>
+    public async Task<int> CountGamesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await GetAsync("index.json", ModJson.Default.ModIndex, cancellationToken).ConfigureAwait(false)).Games.Count;
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("There's no mod index there.", ex);
+        }
+    }
+
     /// <returns>The game's entry, or null if the index doesn't have it.</returns>
     public async Task<ModGame?> GetGameAsync(string packageName, CancellationToken cancellationToken = default)
     {

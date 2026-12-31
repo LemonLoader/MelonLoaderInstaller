@@ -83,8 +83,9 @@ public sealed class ModInstaller(IModStorage storage, HttpClient client, string 
             try
             {
                 logger.Info($"Installing {mod.Name} {mod.Version} from {mod.Source.DisplayName}");
-                string download = Path.Combine(work, "download");
-                await DownloadAsync(mod.Listing, download, fraction => Report("Downloading", fraction * 0.8), cancellationToken).ConfigureAwait(false);
+                string download = mod.LocalFile ?? Path.Combine(work, "download");
+                if (mod.LocalFile == null)
+                    await DownloadAsync(mod.Listing, download, fraction => Report("Downloading", fraction * 0.8), cancellationToken).ConfigureAwait(false);
 
                 Report("Unpacking", 0.8);
                 Dictionary<string, string> files = Unpack(mod, download, work, gameName);
@@ -153,6 +154,12 @@ public sealed class ModInstaller(IModStorage storage, HttpClient client, string 
         await storage.WriteAsync(write, cancellationToken).ConfigureAwait(false);
         foreach (string path in write.Keys)
             logger.Debug($"Wrote {path}");
+        // A single .dll updates part of a mod, the rest still belongs to it
+        if (mod.LocalFile?.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            foreach ((string path, string hash) in oldFiles)
+                hashes.TryAdd(path, hash);
+        }
         await storage.DeleteAsync(oldFiles.Keys.Where(f => !hashes.ContainsKey(f) && !keep.Contains(f)).ToList(), cancellationToken).ConfigureAwait(false);
 
         foreach (InstalledMod old in previous)
@@ -198,7 +205,7 @@ public sealed class ModInstaller(IModStorage storage, HttpClient client, string 
         if (mod.Listing.FileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
             using FileStream dll = File.OpenRead(download);
-            files[$"{ModLayout.FolderFor(dll)}/{Path.GetFileName(mod.Listing.FileName)}"] = download;
+            files[$"{ModAssembly.Read(dll).Folder}/{Path.GetFileName(mod.Listing.FileName)}"] = download;
             return files;
         }
 
@@ -213,7 +220,7 @@ public sealed class ModInstaller(IModStorage storage, HttpClient client, string 
             if (target == null)
             {
                 using FileStream dll = File.OpenRead(local);
-                target = $"{ModLayout.FolderFor(dll)}/{file.Entry.Replace('\\', '/').Split('/')[^1]}";
+                target = $"{ModAssembly.Read(dll).Folder}/{file.Entry.Replace('\\', '/').Split('/')[^1]}";
             }
             if (!files.TryAdd(target, local))
                 throw new InvalidDataException($"The download has {target} twice.");

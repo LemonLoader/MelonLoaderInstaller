@@ -67,7 +67,7 @@ public sealed class ModItem
         Letter = manualFile != null || Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
         TileColor = Color.FromArgb(manualFile != null ? "#dee2e6" : _tileColors[Name.Sum(c => c) % _tileColors.Length]);
 
-        SourceName = entry == null ? (manualFile != null ? "Manual" : "No source")
+        SourceName = entry == null ? (manualFile != null ? "Manual" : ModCatalog.IsFromFile(Id) ? "File" : "No source")
             : entry.Source.Type == ModSourceConfig.Thunderstore ? "Thunderstore" : "GitHub";
         Badge = entry != null && ModManager.IsLocal(entry.Source) ? "Local" : SourceName == "Thunderstore" ? "" : SourceName;
 
@@ -99,5 +99,5 @@ public sealed class ModItem
         });
     }
 
-    public static string Version(string version) => version.StartsWith('v') ? version : "v" + version;
+    public static string Version(string version) => version.Length > 0 && char.IsAsciiDigit(version[0]) ? "v" + version : version;
 }

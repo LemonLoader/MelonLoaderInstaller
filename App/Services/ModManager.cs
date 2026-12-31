@@ -18,10 +18,8 @@ public sealed class GameMods
     public string? GameVersion { get; init; }
     public required ModCatalog Catalog { get; init; }
     public required IReadOnlyList<ModSourceResult> Sources { get; init; }
-    public bool InIndex { get; init; }
-
-    /// <summary>Why the index couldn't be loaded.</summary>
-    public string? IndexProblem { get; init; }
+    public required IReadOnlyList<ModIndexResult> Indexes { get; init; }
+    public bool InIndex => Indexes.Any(i => i.Game != null);
 
     public InstalledMods Installed { get; set; } = new();
     public IReadOnlyList<string> ManualFiles { get; set; } = [];
@@ -33,12 +31,21 @@ public sealed class GameMods
     public IReadOnlyList<ModEntry> Updates => Installed.Mods.Select(Catalog.FindUpdate).OfType<ModEntry>().DistinctBy(m => m.Id).ToList();
 }
 
+/// <param name="Game">What it says about the current game, or null if it doesn't have it.</param>
+/// <param name="Problem">Why it couldn't be loaded.</param>
+public sealed record ModIndexResult(string Location, ModGame? Game, string? Problem)
+{
+    public bool IsDefault => Location == ModIndexClient.DefaultLocation;
+    public string Name => IsDefault ? "LemonLoader" : Location.Replace("https://", "").TrimEnd('/');
+}
+
 /// <summary>
 /// Loads a game's mods and runs one install or removal at a time.
 /// </summary>
 public static class ModManager
 {
-    private const string IndexLocationKey = "mod_index_location";
+    private const string AddedIndexesKey = "mod_indexes";
+    private const string DefaultIndexOffKey = "mod_index_default_off";
     private const string LocalSourcePrefix = "local-";
 
     /// <summary>
@@ -50,19 +57,25 @@ public static class ModManager
     public static ModJob Job { get; } = new();
 
     /// <summary>
-    /// URL or local folder of the mod index. Can be changed to try out index changes before publishing them.
+    /// Whether LemonLoader's own index is used. Turning it off allows trying out a changed copy of it.
     /// </summary>
-    public static string IndexLocation
+    public static bool UsesDefaultIndex
     {
-        get => Preferences.Default.Get(IndexLocationKey, ModIndexClient.DefaultLocation);
-        set
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                Preferences.Default.Remove(IndexLocationKey);
-            else
-                Preferences.Default.Set(IndexLocationKey, value.Trim());
-        }
+        get => !Preferences.Default.Get(DefaultIndexOffKey, false);
+        set => Preferences.Default.Set(DefaultIndexOffKey, !value);
     }
+
+    /// <summary>
+    /// URLs or folders of the indexes the user added. They're used for every game.
+    /// </summary>
+    public static IReadOnlyList<string> AddedIndexes
+    {
+        get => Preferences.Default.Get(AddedIndexesKey, "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        private set => Preferences.Default.Set(AddedIndexesKey, string.Join('\n', value));
+    }
+
+    /// <summary>All indexes in use. Where they disagree, earlier ones win.</summary>
+    public static IReadOnlyList<string> Indexes => UsesDefaultIndex ? [ModIndexClient.DefaultLocation, .. AddedIndexes] : AddedIndexes;
 
 #if DEBUG
     /// <summary>Folder used instead of a device, to test the pages without one.</summary>
@@ -86,21 +99,12 @@ public static class ModManager
     {
         (IModStorage storage, string location, string? version, bool isQuest) = await OpenAsync(app, cancellationToken);
 
-        ModIndexClient client = CreateIndexClient();
-        ModGame? game = null;
-        string? indexProblem = null;
-        try
-        {
-            game = await client.GetGameAsync(app.PackageName, cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            AppLog.Error($"Couldn't load the mod index from {IndexLocation}", ex);
-            indexProblem = ex.Message;
-        }
+        ModIndexResult[] indexes = await Task.WhenAll(Indexes.Select(i => LoadIndex(i, app.PackageName, cancellationToken)));
+        ModGame game = ModGame.Merge(indexes.Where(i => i.Game != null).Select(i => (i.Location, i.Game!)).ToList());
+        if (game.Name.Length == 0)
+            game.Name = app.AppName;
 
-        bool inIndex = game != null;
-        game ??= new ModGame { Name = app.AppName };
+        ModIndexClient client = CreateIndexClient();
         IEnumerable<ModSourceConfig> sources = game.Sources.Concat(LoadUserSources(app.PackageName));
         ModSourceResult[] results = await Task.WhenAll(sources.Select(s =>
             client.GetSourceAsync(s, IsLocal(s) ? null : game.Cache.GetValueOrDefault(s.Id), refresh, cancellationToken)));
@@ -113,11 +117,23 @@ public static class ModManager
             GameVersion = version,
             Catalog = new ModCatalog(game, results, new ModEnvironment(version, ["android", isQuest ? "quest" : "phone"])),
             Sources = results,
-            InIndex = inIndex,
-            IndexProblem = indexProblem,
+            Indexes = indexes,
         };
         await LoadInstalledAsync(mods, cancellationToken);
         return mods;
+    }
+
+    private static async Task<ModIndexResult> LoadIndex(string location, string packageName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new(location, await CreateIndexClient(location).GetGameAsync(packageName, cancellationToken), null);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            AppLog.Error($"Couldn't load the mod index from {location}", ex);
+            return new(location, null, ex.Message);
+        }
     }
 
     private static async Task LoadInstalledAsync(GameMods mods, CancellationToken cancellationToken = default)
@@ -157,7 +173,44 @@ public static class ModManager
 
     private static bool IsQuest(string? manufacturer) => manufacturer?.ToLowerInvariant() is "oculus" or "meta";
 
-    private static ModIndexClient CreateIndexClient() => new(LemonDownloads.SharedClient, AppPaths.ModCacheDirectory, IndexLocation, AppLog.Logger);
+    // Asking a source directly doesn't involve an index
+    private static ModIndexClient CreateIndexClient(string location = ModIndexClient.DefaultLocation) => new(LemonDownloads.SharedClient, AppPaths.ModCacheDirectory, location, AppLog.Logger);
+
+    // ---- Indexes ----
+
+    /// <summary>
+    /// Adds a mod index, after checking that there is one.
+    /// </summary>
+    /// <returns>What's wrong with it, or null if it was added.</returns>
+    public static async Task<string?> AddIndexAsync(string text)
+    {
+        if (ModIndexClient.ParseLocation(text) is not string location)
+            return "Enter the https address of a mod index, or a folder with one.";
+        if (location == ModIndexClient.DefaultLocation)
+        {
+            if (UsesDefaultIndex)
+                return "That's LemonLoader's own index, which is already used.";
+            UsesDefaultIndex = true;
+            return null;
+        }
+        if (AddedIndexes.Contains(location, StringComparer.OrdinalIgnoreCase))
+            return "That index is already added.";
+
+        try
+        {
+            if (await Task.Run(() => CreateIndexClient(location).CountGamesAsync()) == 0)
+                return "There are no games in that index.";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Couldn't add the mod index {location}", ex);
+            return ex.Message;
+        }
+        AddedIndexes = [.. AddedIndexes, location];
+        return null;
+    }
+
+    public static void RemoveIndex(string location) => AddedIndexes = AddedIndexes.Where(i => i != location).ToList();
 
     // ---- User sources ----
 
@@ -220,22 +273,84 @@ public static class ModManager
     public static async Task InstallAsync(GameMods mods, IReadOnlyList<ModEntry> requested)
     {
         ModInstallPlan plan = mods.Catalog.Plan(requested, mods.Installed);
-
-        if (plan.Mods.FirstOrDefault(m => m.Blocker != null) is ModEntry blocked)
-        {
-            string need = requested.Contains(blocked) ? "" : " It's needed by what you're installing.";
-            await PopupHelper.Alert($"{blocked.Name} can't be installed: {blocked.Blocker!.Text}{need}", "Can't install");
+        if (await IsBlocked(plan, requested))
             return;
-        }
 
-        List<string> concerns = plan.Mods.SelectMany(m => m.Warnings.Where(w => w.Level == "warning").Select(w => $"• {m.Name}: {w.Text}")).ToList();
-        if (plan.Missing.Count > 0)
-            concerns.Add($"• These needed mods weren't found in any source: {string.Join(", ", plan.Missing)}");
+        List<string> concerns = Concerns(plan);
         if (concerns.Count > 0 && !await PopupHelper.TwoAnswerQuestion(string.Join("\n\n", concerns), "Install anyway?", "Install", "Cancel"))
             return;
 
         string what = plan.Mods.Count == 1 ? plan.Mods[0].Name : $"{plan.Mods.Count} mods";
         await RunAsync(mods, $"Installing {what}", $"Installed {what}", (installer, progress) => installer.InstallAsync(plan.Mods, mods.Catalog.GameName, progress));
+    }
+
+    /// <summary>
+    /// Installs a .zip or .dll the user picked, with what it needs, after showing what it would do.
+    /// </summary>
+    public static async Task InstallFileAsync(GameMods mods, string path)
+    {
+        ModPackage package;
+        string? root = null;
+        while (true)
+        {
+            try
+            {
+                package = await Task.Run(() => ModPackage.Read(path, mods.Catalog.GameName, root));
+                break;
+            }
+            catch (ModFolderException ex) when (root == null)
+            {
+                int choice = await PopupHelper.Choose($"Which version is for {mods.Catalog.GameName}?", ex.Folders);
+                if (choice < 0)
+                    return;
+                root = ex.Folders[choice];
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error($"Couldn't read the mod [ {path} ]", ex);
+                await PopupHelper.Alert($"{Path.GetFileName(path)} can't be installed. {ex.Message}", "Can't install");
+                return;
+            }
+        }
+
+        ModEntry entry = mods.Catalog.FromFile(package, mods.Installed);
+        ModInstallPlan plan = mods.Catalog.Plan([entry], mods.Installed);
+        if (await IsBlocked(plan, [entry]))
+            return;
+
+        List<string> about = [];
+        if (package.Files.Count > 0)
+            about.Add($"Adds {package.Files[0]}{(package.Files.Count > 1 ? $" and {package.Files.Count - 1} more" : "")}.");
+        if (mods.Installed.Mods.FirstOrDefault(m => m.Id == entry.Id || entry.Replaces.Contains(m.Id)) is InstalledMod old)
+            about.Add($"Replaces {old.Name} {ModItem.Version(old.Version)}.");
+        string[] overwritten = mods.ManualFiles.Where(f => package.Files.Contains(f, StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (overwritten.Length > 0)
+            about.Add($"Overwrites {string.Join(", ", overwritten)}, copied there by hand.");
+        if (plan.Mods.Count > 1)
+            about.Add($"Also installs {string.Join(", ", plan.Mods.Where(m => m != entry).Select(m => m.Name))}.");
+        about.AddRange(Concerns(plan));
+        about.Add("Mods run code inside the game. Only install files you trust.");
+
+        string by = package.Author.Length > 0 ? $" by {package.Author}" : "";
+        if (await PopupHelper.TwoAnswerQuestion(string.Join("\n\n", about), $"Install {package.Name} {ModItem.Version(package.Version)}{by}?", "Install", "Cancel"))
+            await RunAsync(mods, $"Installing {package.Name}", $"Installed {package.Name}", (installer, progress) => installer.InstallAsync(plan.Mods, mods.Catalog.GameName, progress));
+    }
+
+    private static async Task<bool> IsBlocked(ModInstallPlan plan, IReadOnlyList<ModEntry> requested)
+    {
+        if (plan.Mods.FirstOrDefault(m => m.Blocker != null) is not ModEntry blocked)
+            return false;
+        string need = requested.Contains(blocked) ? "" : " It's needed by what you're installing.";
+        await PopupHelper.Alert($"{blocked.Name} can't be installed: {blocked.Blocker!.Text}{need}", "Can't install");
+        return true;
+    }
+
+    private static List<string> Concerns(ModInstallPlan plan)
+    {
+        List<string> concerns = plan.Mods.SelectMany(m => m.Warnings.Where(w => w.Level == "warning").Select(w => $"• {m.Name}: {w.Text}")).ToList();
+        if (plan.Missing.Count > 0)
+            concerns.Add($"• These needed mods weren't found in any source: {string.Join(", ", plan.Missing)}");
+        return concerns;
     }
 
     public static async Task RemoveAsync(GameMods mods, InstalledMod mod)

@@ -103,14 +103,40 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <Label Text="{Binding IndexLocation, StringFormat='Mod index: {0}'}"
-                       Style="{StaticResource Secondary}"
-                       LineBreakMode="CharacterWrap"
-                       Padding="24,6,24,20">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding ChangeIndexCommand}" />
-                    </Label.GestureRecognizers>
-                </Label>
+                <Label Text="Mod indexes" Style="{StaticResource SectionTitle}" Padding="24,14,24,2" />
+                <Label Text="Lists of sources and warnings, used for all games." Style="{StaticResource Secondary}" Padding="24,0,24,10" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Indexes}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="viewmodels:ModSourcesViewModel+IndexItem">
+                            <Border Style="{StaticResource Card}" Padding="14,12">
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="14">
+                                    <Border BackgroundColor="{Binding StateColor}" StrokeThickness="0" StrokeShape="RoundRectangle 5" HeightRequest="10" WidthRequest="10" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="3">
+                                        <Label Text="{Binding Name}" Style="{StaticResource ItemTitle}" LineBreakMode="MiddleTruncation" />
+                                        <Label Text="{Binding Detail}" Style="{StaticResource Secondary}" LineBreakMode="WordWrap" />
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="2"
+                                            Text="{Binding SwitchText}"
+                                            IsVisible="{Binding IsDefault}"
+                                            Style="{StaticResource SmallButton}"
+                                            Command="{Binding ChangeCommand}" />
+                                    <Button Grid.Column="2"
+                                            Text="{utils:Icon Delete, Size=16, Color={StaticResource Muted}}"
+                                            IsVisible="{Binding IsAdded}"
+                                            ToolTipProperties.Text="Remove"
+                                            Style="{StaticResource IconButton}"
+                                            Command="{Binding ChangeCommand}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+                <Button Text="{Binding AddIndexText}"
+                        AutomationId="AddIndexButton"
+                        Style="{StaticResource SmallButton}"
+                        HorizontalOptions="Start"
+                        Margin="20,2,20,24"
+                        Command="{Binding AddIndexCommand}" />
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

@@ -69,13 +69,16 @@ public sealed class ThunderstoreSource(ModSourceConfig config, HttpClient client
             Downloads = package.GetProperty("versions").EnumerateArray().Sum(v => v.GetProperty("downloads").GetInt64()),
             Updated = version.GetProperty("date_created").GetDateTimeOffset(),
             // "Author-Name-1.2.3": the version is dropped, the latest is always used
-            Dependencies = Strings(version.GetProperty("dependencies")).Select(d => d[..Math.Max(d.LastIndexOf('-'), 0)]).Where(d => d.Length > 0).ToList(),
+            Dependencies = Strings(version.GetProperty("dependencies")).Select(WithoutVersion).Where(d => d.Length > 0).ToList(),
             Unlisted = package.GetProperty("is_deprecated").GetBoolean()
                 || package.GetProperty("has_nsfw_content").GetBoolean()
                 || categories.Any(c => config.ExcludeCategories.Contains(c, StringComparer.OrdinalIgnoreCase))
                 || config.IncludeCategories.Count > 0 && !categories.Any(c => config.IncludeCategories.Contains(c, StringComparer.OrdinalIgnoreCase)),
         };
     }
+
+    /// <summary>"Author-Name-1.2.3" to "Author-Name".</summary>
+    internal static string WithoutVersion(string dependency) => dependency[..Math.Max(dependency.LastIndexOf('-'), 0)];
 
     private static List<string> Strings(JsonElement array) => array.EnumerateArray().Select(e => e.GetString()!).ToList();
 }

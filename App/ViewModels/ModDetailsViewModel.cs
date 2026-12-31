@@ -63,7 +63,7 @@ public class ModDetailsViewModel : BindableObject
 
         ModItem item = Item = new ModItem(mods, entry, installed);
         Byline = string.Join(" · ", new[] { item.Author, item.SourceName, ModItem.Version(entry?.Version ?? installed!.Version), entry?.Listing.Size > 0 ? Size(entry.Listing.Size) : null, entry?.Listing.Updated?.LocalDateTime.ToString("d") }.Where(s => !string.IsNullOrEmpty(s)));
-        Description = entry?.Description ?? (entry == null ? "None of this game's sources has this mod anymore, so it can't be updated." : "");
+        Description = entry?.Description ?? (ModCatalog.IsFromFile(_id) ? "Installed from a file, so it doesn't get updates." : entry == null ? "None of this game's sources has this mod anymore, so it can't be updated." : "");
         Banners = entry?.Warnings.Select(w => new Banner(w)).ToList() ?? [];
         PageText = entry?.Listing.Page == null ? "" : entry.Source.Type == ModSourceConfig.Thunderstore ? "View on Thunderstore  ›" : "View on GitHub  ›";
 

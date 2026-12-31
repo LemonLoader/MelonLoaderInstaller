@@ -21,6 +21,7 @@ public class ModsPageViewModel : BindableObject
     public ICommand ShowInstalledCommand { get; }
     public ICommand SourcesCommand { get; }
     public ICommand UpdateAllCommand { get; }
+    public ICommand InstallFileCommand { get; }
     public ICommand MessageCommand { get; }
 
     public UnityApplicationFinder.Data App => PatchAppPageViewModel.CurrentAppData;
@@ -98,6 +99,7 @@ public class ModsPageViewModel : BindableObject
             if (Mods is GameMods mods)
                 await ModManager.InstallAsync(mods, mods.Updates);
         });
+        InstallFileCommand = new Command(async () => await InstallFile());
         MessageCommand = new Command(async () => await (_messageAction?.Invoke() ?? Task.CompletedTask));
         ModManager.Changed += Update;
 
@@ -124,7 +126,7 @@ public class ModsPageViewModel : BindableObject
         Update();
     }
 
-    private object LoadKey() => (App, App.Status, ModManager.IndexLocation
+    private object LoadKey() => (App, App.Status, string.Join('\n', ModManager.Indexes)
 #if !ANDROID
         , ADBManager.PrimaryDevice?.Serial
 #endif
@@ -193,6 +195,18 @@ public class ModsPageViewModel : BindableObject
             await Shell.Current.Navigation.PushAsync(new Views.ModSourcesPage());
     }
 
+    private static async Task InstallFile()
+    {
+        // Android often doesn't know the type of a .dll, so anything can be picked there
+        FileResult? file = await PatchAppPageViewModel.PickFile(new()
+        {
+            { DevicePlatform.Android, new[] { "*/*" } },
+            { DevicePlatform.WinUI, new[] { ".zip", ".dll" } }
+        });
+        if (file != null && Mods is GameMods mods)
+            await ModManager.InstallFileAsync(mods, file.FullPath);
+    }
+
     private void Update()
     {
         if (Mods is not GameMods mods || _loadedFor == null || mods.App != App || !App.IsPatched)
@@ -206,7 +220,7 @@ public class ModsPageViewModel : BindableObject
         IReadOnlyList<ModEntry> updates = mods.Updates;
         int installedCount = mods.Installed.Mods.Count + mods.ManualFiles.Count;
         HasUpdates = updates.Count > 0;
-        UpdatesText = updates.Count == 1 ? "1 update available" : $"{updates.Count} updates available";
+        UpdatesText = !HasUpdates ? "Have a mod as a file?" : updates.Count == 1 ? "1 update available" : $"{updates.Count} updates available";
         InstalledTab = installedCount > 0 ? $"Installed ({installedCount})" : "Installed";
         Subtitle = string.Join(" · ", new[]
         {
@@ -216,8 +230,9 @@ public class ModsPageViewModel : BindableObject
         }.Where(s => s != null));
 
         string failed = string.Join(", ", mods.Sources.Where(s => s.State == ModSourceState.Failed).Select(s => s.Config.DisplayName));
+        string failedIndexes = string.Join(", ", mods.Indexes.Where(i => i.Problem != null).Select(i => i.Name));
         Notice = mods.InstalledProblem != null ? mods.InstalledProblem
-            : mods.IndexProblem != null ? $"Couldn't load the mod index: {mods.IndexProblem}"
+            : failedIndexes.Length > 0 ? $"Couldn't load the mod index {failedIndexes}. See Sources for why."
             : failed.Length > 0 ? $"Couldn't load {failed}. See Sources for why."
             : "";
 
@@ -232,7 +247,7 @@ public class ModsPageViewModel : BindableObject
         else if (Items.Count == 0 && _showsInstalled)
             SetMessage("No mods installed", "Mods you install, and .dll files you copy in yourself, show up here.");
         else if (Items.Count == 0)
-            SetMessage(mods.InIndex || mods.IndexProblem != null ? "No mods to show" : "No mod sources for this game yet", "You can add a GitHub repository or Thunderstore community yourself.", "Add source", OpenSources);
+            SetMessage(mods.InIndex || failedIndexes.Length > 0 ? "No mods to show" : "No mod sources for this game yet", "You can add a GitHub repository or Thunderstore community yourself.", "Add source", OpenSources);
         NotifyAll();
     }
 
@@ -271,13 +286,11 @@ public class ModsPageViewModel : BindableObject
         {
             nameof(App), nameof(IsReady), nameof(Subtitle), nameof(InstalledTab), nameof(ShowsBrowse), nameof(ShowsInstalled),
             nameof(BrowseColor), nameof(BrowseTextColor), nameof(InstalledColor), nameof(InstalledTextColor), nameof(Items), nameof(Chips), nameof(HasChips),
-            nameof(UpdatesText), nameof(HasUpdates), nameof(UpdatesVisible), nameof(Notice), nameof(HasNotice), nameof(MessageTitle), nameof(MessageText),
+            nameof(UpdatesText), nameof(HasUpdates), nameof(Notice), nameof(HasNotice), nameof(MessageTitle), nameof(MessageText),
             nameof(MessageButton), nameof(HasMessage), nameof(HasMessageButton),
         })
             OnPropertyChanged(property);
     }
-
-    public bool UpdatesVisible => ShowsInstalled && HasUpdates;
 
     public sealed record SourceChip(string Name, bool Selected, ICommand SelectCommand)
     {

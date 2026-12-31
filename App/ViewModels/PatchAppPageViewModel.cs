@@ -305,7 +305,7 @@ public class PatchAppPageViewModel : BindableObject
         SetOptions(Options with { UnityDependenciesFile = result.FullPath });
     }
 
-    private static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
+    internal static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
     {
         try
         {

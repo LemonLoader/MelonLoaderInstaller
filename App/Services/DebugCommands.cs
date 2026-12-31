@@ -32,7 +32,8 @@ public static class DebugCommands
           modupdate             update all mods
           modsource <owner/repo>|thunderstore <community>   add a source to the selected game
           modsources            open the sources page
-          modindex <url|folder>   use another mod index; empty for the default
+          modindex add|remove <url|folder> | default on|off   change the mod indexes
+          modfile <path>        install a mod from a .zip or .dll
           modfake <folder> [package] [unpatched]   select a made-up game whose mods are in a local folder
           expand                open the Patcher page's advanced options and permission list
           probe <dir>           check whether the app can list/read/write a directory (storage access testing)
@@ -231,7 +232,7 @@ public static class DebugCommands
                     Reply("no mods loaded");
                     break;
                 }
-                Reply($"{list.App.PackageName} v{list.GameVersion} at {list.Location}: {list.Catalog.Mods.Count} mods, index={list.InIndex} {list.IndexProblem} {list.InstalledProblem}");
+                Reply($"{list.App.PackageName} v{list.GameVersion} at {list.Location}: {list.Catalog.Mods.Count} mods, index={list.InIndex} {list.InstalledProblem}");
                 foreach (var source in list.Sources)
                     Reply($"source {source.Config.Id}: {source.State} {source.Contents.Mods.Count} {source.Problem}");
                 foreach (var mod in list.Installed.Mods)
@@ -288,8 +289,21 @@ public static class DebugCommands
                 break;
 
             case "modindex":
-                ModManager.IndexLocation = arg;
-                Reply($"mod index: {ModManager.IndexLocation}");
+                string[] change = arg.Split(' ', 2);
+                string? indexProblem = null;
+                if (change[0] == "add")
+                    indexProblem = await ModManager.AddIndexAsync(change[^1]);
+                else if (change[0] == "remove")
+                    ModManager.RemoveIndex(change[^1]);
+                else if (change[0] == "default")
+                    ModManager.UsesDefaultIndex = change[^1] == "on";
+                Reply($"mod indexes: {string.Join(", ", ModManager.Indexes)} {indexProblem}");
+                break;
+
+            case "modfile":
+                if (ModManager.Current is { } receiver)
+                    await ModManager.InstallFileAsync(receiver, arg);
+                Reply($"modfile: {ModManager.Job.Title} - {ModManager.Job.Detail}");
                 break;
 
             case "modfake":

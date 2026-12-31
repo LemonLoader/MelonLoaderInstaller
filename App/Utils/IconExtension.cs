@@ -15,6 +15,7 @@ public enum AppIcon
     Puzzle = 0xEA86,
     Back = 0xE72B,
     Delete = 0xE74D,
+    OpenFile = 0xE8E5,
 }
 
 [ContentProperty(nameof(Glyph))]

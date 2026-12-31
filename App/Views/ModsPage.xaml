@@ -64,17 +64,26 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2"
-                IsVisible="{Binding ShowsBrowse}"
-                Style="{StaticResource Field}"
-                Background="{StaticResource Primary}"
-                StrokeShape="RoundRectangle 14"
-                Margin="20,0,20,10">
-            <Entry AutomationId="ModSearch"
-                   Placeholder="Search mods"
-                   Style="{StaticResource FieldEntry}"
-                   Text="{Binding Search}" />
-        </Border>
+        <Grid Grid.Row="2"
+              IsVisible="{Binding ShowsBrowse}"
+              ColumnDefinitions="*, Auto"
+              ColumnSpacing="4"
+              Padding="20,0,14,10">
+            <Border Style="{StaticResource Field}"
+                    Background="{StaticResource Primary}"
+                    StrokeShape="RoundRectangle 14">
+                <Entry AutomationId="ModSearch"
+                       Placeholder="Search mods"
+                       Style="{StaticResource FieldEntry}"
+                       Text="{Binding Search}" />
+            </Border>
+            <Button Grid.Column="1"
+                    Text="{utils:Icon OpenFile, Size=16, Color={StaticResource Muted}}"
+                    ToolTipProperties.Text="Install a .zip or .dll"
+                    SemanticProperties.Description="Install a .zip or .dll"
+                    Style="{StaticResource IconButton}"
+                    Command="{Binding InstallFileCommand}" />
+        </Grid>
 
         <ScrollView Grid.Row="3"
                     Orientation="Horizontal"
@@ -97,11 +106,13 @@
         </ScrollView>
 
         <Grid Grid.Row="4"
-              IsVisible="{Binding UpdatesVisible}"
-              ColumnDefinitions="*, Auto"
+              IsVisible="{Binding ShowsInstalled}"
+              ColumnDefinitions="*, Auto, Auto"
+              ColumnSpacing="8"
               Padding="24,4,20,12">
             <Label Text="{Binding UpdatesText}" TextColor="{StaticResource ExtraLight}" VerticalOptions="Center" />
-            <Button Grid.Column="1" Text="Update all" AutomationId="UpdateAllButton" Style="{StaticResource SmallPrimaryButton}" Command="{Binding UpdateAllCommand}" />
+            <Button Grid.Column="1" Text="Install file" AutomationId="InstallFileButton" ToolTipProperties.Text="Install a .zip or .dll" Style="{StaticResource SmallButton}" Command="{Binding InstallFileCommand}" />
+            <Button Grid.Column="2" Text="Update all" IsVisible="{Binding HasUpdates}" AutomationId="UpdateAllButton" Style="{StaticResource SmallPrimaryButton}" Command="{Binding UpdateAllCommand}" />
         </Grid>
 
         <Label Grid.Row="5"

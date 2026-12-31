@@ -7,10 +7,12 @@ public class ModSourcesViewModel : BindableObject
 {
     private bool _isGitHub = true;
     private bool _isBusy;
+    private bool _isAddingIndex;
 
     public IReadOnlyList<SourceItem> Sources { get; private set; } = [];
     public string Subtitle { get; private set; } = "";
-    public string IndexLocation => ModManager.IndexLocation;
+    public IReadOnlyList<IndexItem> Indexes { get; private set; } = [];
+    public string AddIndexText => _isAddingIndex ? "Checking..." : "Add index";
 
     public bool IsGitHub { get => _isGitHub; private set { _isGitHub = value; foreach (string p in new[] { nameof(IsGitHub), nameof(IsThunderstore), nameof(GitHubColor), nameof(GitHubTextColor), nameof(ThunderstoreColor), nameof(ThunderstoreTextColor) }) OnPropertyChanged(p); } }
     public bool IsThunderstore => !IsGitHub;
@@ -30,7 +32,7 @@ public class ModSourcesViewModel : BindableObject
     public ICommand GitHubCommand { get; }
     public ICommand ThunderstoreCommand { get; }
     public ICommand AddCommand { get; }
-    public ICommand ChangeIndexCommand { get; }
+    public ICommand AddIndexCommand { get; }
 
     public ModSourcesViewModel()
     {
@@ -38,7 +40,7 @@ public class ModSourcesViewModel : BindableObject
         GitHubCommand = new Command(() => IsGitHub = true);
         ThunderstoreCommand = new Command(() => IsGitHub = false);
         AddCommand = new Command(async () => await Add());
-        ChangeIndexCommand = new Command(async () => await ChangeIndex());
+        AddIndexCommand = new Command(async () => await AddIndex());
         Update();
     }
 
@@ -105,13 +107,38 @@ public class ModSourcesViewModel : BindableObject
         await Reload(mods);
     }
 
-    private async Task ChangeIndex()
+    private async Task AddIndex()
     {
-        string? location = await PopupHelper.Ask("Address or folder of the mod index. Leave it empty for the default.", "Mod index", IndexLocation);
-        if (location == null || ModManager.Current is not GameMods mods)
+        if (_isAddingIndex)
             return;
-        ModManager.IndexLocation = location;
-        OnPropertyChanged(nameof(IndexLocation));
+        string? location = await PopupHelper.Ask("Its address, or a folder with one. It can add sources to any game, so only add indexes you trust.", "Add a mod index");
+        if (string.IsNullOrWhiteSpace(location) || ModManager.Current is not GameMods mods)
+            return;
+
+        _isAddingIndex = true;
+        OnPropertyChanged(nameof(AddIndexText));
+        try
+        {
+            if (await ModManager.AddIndexAsync(location) is string problem)
+                await PopupHelper.Alert(problem, "Couldn't add the index");
+            else
+                await Reload(mods);
+        }
+        finally
+        {
+            _isAddingIndex = false;
+            OnPropertyChanged(nameof(AddIndexText));
+        }
+    }
+
+    private async Task ChangeIndex(GameMods mods, IndexItem item)
+    {
+        if (item.IsDefault)
+            ModManager.UsesDefaultIndex = !item.IsOn;
+        else if (await PopupHelper.TwoAnswerQuestion($"Remove {item.Name}? Mods installed from its sources stay, but won't get updates.", "Remove index", "Remove", "Cancel"))
+            ModManager.RemoveIndex(item.Location);
+        else
+            return;
         await Reload(mods);
     }
 
@@ -135,8 +162,38 @@ public class ModSourcesViewModel : BindableObject
             return;
         Subtitle = $"Where mods for {mods.App.AppName} come from.";
         Sources = mods.Sources.Select(s => new SourceItem(s, new Command(async () => await Remove(mods, s.Config)))).ToList();
+        IEnumerable<ModIndexResult> indexes = mods.Indexes;
+        if (!ModManager.UsesDefaultIndex)
+            indexes = indexes.Prepend(new(ModIndexClient.DefaultLocation, null, null));
+        Indexes = indexes.Select(i => new IndexItem(i, !i.IsDefault || ModManager.UsesDefaultIndex, item => ChangeIndex(mods, item))).ToList();
+        OnPropertyChanged(nameof(Indexes));
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(Sources));
+    }
+
+    public sealed class IndexItem
+    {
+        private readonly ModIndexResult _index;
+
+        public string Location => _index.Location;
+        public string Name => _index.Name;
+        public bool IsDefault => _index.IsDefault;
+        public bool IsAdded => !IsDefault;
+        public bool IsOn { get; }
+        public string SwitchText => IsOn ? "Turn off" : "Turn on";
+        public ICommand ChangeCommand { get; }
+
+        public string Detail => !IsOn ? "Off"
+            : _index.Problem ?? (_index.Game == null ? "Doesn't have this game"
+            : _index.Game.Sources.Count == 1 ? "1 source for this game" : $"{_index.Game.Sources.Count} sources for this game");
+        public Color StateColor => Color.FromArgb(!IsOn ? "#5b6658" : _index.Problem != null ? "#ff7b72" : "#69db7c");
+
+        public IndexItem(ModIndexResult index, bool isOn, Func<IndexItem, Task> change)
+        {
+            _index = index;
+            IsOn = isOn;
+            ChangeCommand = new Command(async () => await change(this));
+        }
     }
 
     public sealed record SourceItem(ModSourceResult Source, ICommand RemoveCommand)

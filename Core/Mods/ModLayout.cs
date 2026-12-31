@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 
 namespace MelonLoader.Installer.Core.Mods;
 
@@ -19,7 +17,7 @@ public static class ModLayout
 
     private static readonly string[] _folders = [ModsFolder, PluginsFolder, LibrariesFolder, UserDataFolder];
 
-    /// <param name="Target">Path in the MelonLoader folder, or null for a loose .dll whose kind decides (<see cref="FolderFor"/>).</param>
+    /// <param name="Target">Path in the MelonLoader folder, or null for a loose .dll whose kind decides (<see cref="ModAssembly"/>).</param>
     public sealed record MappedFile(string Entry, string? Target);
 
     /// <summary>
@@ -28,7 +26,8 @@ public static class ModLayout
     /// </summary>
     /// <param name="root">Folder to install from, if the index names one.</param>
     /// <param name="gameName">Picks the right folder when a download has one per game.</param>
-    /// <exception cref="InvalidDataException">It isn't clear what to install.</exception>
+    /// <exception cref="ModFolderException">It isn't clear what to install.</exception>
+    /// <exception cref="InvalidDataException">A path isn't safe.</exception>
     public static List<MappedFile> Map(IEnumerable<string> entries, string? root, string gameName)
     {
         List<(string Prefix, MappedFile File)> files = [];
@@ -66,66 +65,18 @@ public static class ModLayout
         }
 
         if (prefix == null)
-            throw new InvalidDataException($"The download has several versions of the mod and it isn't clear which one is for this game: {string.Join(", ", prefixes)}");
+            throw new ModFolderException(prefixes);
         return files.Where(f => f.Prefix.Equals(prefix, StringComparison.OrdinalIgnoreCase)).Select(f => f.File).ToList();
     }
 
     private static string Simplify(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+}
 
-    /// <summary>
-    /// The folder a loose .dll belongs in: Plugins for a MelonPlugin, UserLibs for one that isn't a melon, otherwise Mods.
-    /// </summary>
-    public static string FolderFor(Stream dll)
-    {
-        try
-        {
-            using PEReader pe = new(dll, PEStreamOptions.LeaveOpen);
-            if (!pe.HasMetadata)
-                return LibrariesFolder;
-            MetadataReader reader = pe.GetMetadataReader();
-
-            foreach (CustomAttributeHandle handle in reader.GetAssemblyDefinition().GetCustomAttributes())
-            {
-                CustomAttribute attribute = reader.GetCustomAttribute(handle);
-                if (attribute.Constructor.Kind != HandleKind.MemberReference)
-                    continue;
-                EntityHandle parent = reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent;
-                if (parent.Kind != HandleKind.TypeReference)
-                    continue;
-
-                string name = reader.GetString(reader.GetTypeReference((TypeReferenceHandle)parent).Name);
-                if (name == "MelonPluginInfoAttribute")
-                    return PluginsFolder;
-                if (name == "MelonModInfoAttribute")
-                    return ModsFolder;
-                if (name != "MelonInfoAttribute")
-                    continue;
-
-                // The first argument is the melon's type, stored by name
-                BlobReader blob = reader.GetBlobReader(attribute.Value);
-                blob.ReadUInt16();
-                string typeName = (blob.ReadSerializedString() ?? "").Split(',')[0];
-                return IsPlugin(reader, typeName) ? PluginsFolder : ModsFolder;
-            }
-
-            return LibrariesFolder;
-        }
-        catch (BadImageFormatException)
-        {
-            return LibrariesFolder; // native library
-        }
-    }
-
-    private static bool IsPlugin(MetadataReader reader, string typeName)
-    {
-        foreach (TypeDefinitionHandle handle in reader.TypeDefinitions)
-        {
-            TypeDefinition type = reader.GetTypeDefinition(handle);
-            string ns = reader.GetString(type.Namespace), name = reader.GetString(type.Name);
-            if ((ns.Length == 0 ? name : $"{ns}.{name}") != typeName || type.BaseType.Kind != HandleKind.TypeReference)
-                continue;
-            return reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type.BaseType).Name) == "MelonPlugin";
-        }
-        return false;
-    }
+/// <summary>
+/// A zip has several versions of a mod. Pick one of <see cref="Folders"/>.
+/// </summary>
+public sealed class ModFolderException(IReadOnlyList<string> folders)
+    : IOException($"The download has several versions of the mod and it isn't clear which one is for this game: {string.Join(", ", folders)}")
+{
+    public IReadOnlyList<string> Folders => folders;
 }

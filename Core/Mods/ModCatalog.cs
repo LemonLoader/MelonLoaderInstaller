@@ -42,6 +42,9 @@ public sealed class ModEntry
     public IReadOnlyList<string> Replaces { get; init; } = [];
     public string? Root { get; init; }
 
+    /// <summary>A file of the user's to install, instead of the source's download.</summary>
+    public string? LocalFile { get; init; }
+
     public string Author => Listing.Author;
     public string Version => Listing.Version;
     public ModWarning? Blocker => Warnings.FirstOrDefault(w => w.Level == ModWarning.Block);
@@ -56,11 +59,15 @@ public sealed record ModInstallPlan(IReadOnlyList<ModEntry> Mods, IReadOnlyList<
 /// </summary>
 public sealed class ModCatalog
 {
+    private const string FilePrefix = "file:";
+
     // The patched game already has it
     private const string LoaderPackage = "LavaGang-MelonLoader";
 
     private readonly Dictionary<string, ModEntry> _byId = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _replacedBy = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _ignored;
+    private readonly List<string> _thunderstoreIds;
 
     public string GameName { get; }
 
@@ -71,7 +78,9 @@ public sealed class ModCatalog
     {
         GameName = game.Name;
 
-        HashSet<string> ignored = new([LoaderPackage, .. game.IgnoreDependencies], StringComparer.OrdinalIgnoreCase);
+        _ignored = new([LoaderPackage, .. game.IgnoreDependencies], StringComparer.OrdinalIgnoreCase);
+        sources = sources.ToList();
+        _thunderstoreIds = sources.Where(s => s.Config.Type == ModSourceConfig.Thunderstore).Select(s => s.Config.Id).ToList();
 
         foreach ((string id, ModOverride info) in game.Mods)
         {
@@ -94,10 +103,10 @@ public sealed class ModCatalog
                     Description = info.Description ?? listing.Description,
                     Icon = info.Icon ?? listing.Icon,
                     Featured = info.Featured,
-                    Hidden = info.Hidden || listing.Unlisted || info.ReplacedBy != null || ignored.Contains(listing.Key),
+                    Hidden = info.Hidden || listing.Unlisted || info.ReplacedBy != null || _ignored.Contains(listing.Key),
                     Warnings = info.Warnings.Where(environment.Applies).ToList(),
                     Dependencies = listing.Dependencies
-                        .Where(d => !ignored.Contains(d))
+                        .Where(d => !_ignored.Contains(d))
                         .Select(d => $"{source.Config.Id}:{d}")
                         .Concat(info.DependsOn)
                         .Select(Current)
@@ -121,6 +130,60 @@ public sealed class ModCatalog
     /// Looks a mod up by ID, including hidden ones. A replaced mod gives its replacement.
     /// </summary>
     public ModEntry? Find(string id) => _byId.GetValueOrDefault(Current(id));
+
+    /// <summary>
+    /// Whether a mod was installed from a file no source knows.
+    /// </summary>
+    public static bool IsFromFile(string id) => id.StartsWith(FilePrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Makes a file installable. It counts as the source's mod if it is one, and takes the place of an installed mod
+    /// with the same .dll (named in <see cref="ModEntry.Replaces"/>).
+    /// </summary>
+    public ModEntry FromFile(ModPackage package, InstalledMods installed)
+    {
+        List<InstalledMod> same = installed.Mods.Where(m => m.Files.Keys.Any(f => IsMelonPath(f) && package.Files.Contains(f, StringComparer.OrdinalIgnoreCase))).ToList();
+        // One that contains several installed mods would remove parts of them, so the installer refuses it
+        InstalledMod? replaced = same.Count == 1 ? same[0] : null;
+
+        ModEntry? listed = package.ThunderstoreKey == null ? null : FindOnThunderstore(package.ThunderstoreKey);
+        string id = listed?.Id ?? replaced?.Id ?? FilePrefix + package.Name;
+        listed ??= _byId.GetValueOrDefault(id);
+
+        return new ModEntry
+        {
+            Id = id,
+            Source = new() { Id = "file", Type = "file", Name = "a file" },
+            Listing = new()
+            {
+                Key = package.Name,
+                Name = package.Name,
+                Author = package.Author,
+                Version = package.Version,
+                FileName = System.IO.Path.GetFileName(package.Path),
+            },
+            Name = package.Name,
+            Description = package.Description,
+            LocalFile = package.Path,
+            Root = package.Root,
+            // The file can be a version that does work, so nothing is blocked
+            Warnings = listed?.Warnings.Select(w => w.Level == ModWarning.Block ? new ModWarning { Text = w.Text } : w).ToList() ?? [],
+            Dependencies = package.Dependencies.Where(d => !_ignored.Contains(d))
+                .Select(d => FindOnThunderstore(d)?.Id ?? $"{ModSourceConfig.Thunderstore}:{d}")
+                // A .dll can't say what it needs
+                .Concat(package.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && replaced != null ? replaced.Dependencies : [])
+                .Select(Current)
+                .Where(d => !d.Equals(id, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            Replaces = replaced == null ? [] : [replaced.Id],
+        };
+    }
+
+    private ModEntry? FindOnThunderstore(string key) => _thunderstoreIds.Select(id => _byId.GetValueOrDefault($"{id}:{key}")).FirstOrDefault(m => m != null);
+
+    private static bool IsMelonPath(string path) =>
+        path.StartsWith(ModLayout.ModsFolder + "/", StringComparison.OrdinalIgnoreCase) || path.StartsWith(ModLayout.PluginsFolder + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The newer version of an installed mod, or null if it is up to date or no source has it.
