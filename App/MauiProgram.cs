@@ -25,6 +25,7 @@ public static class MauiProgram
             handler.PlatformView.MinWidth = 0;
             handler.PlatformView.Padding = new Microsoft.UI.Xaml.Thickness(0);
         });
+        SharpImages.Enable();
 #endif
 
         // Tabs are declared in AppShell.xaml; the patching console is pushed directly by PatchCoordinator.

@@ -57,8 +57,10 @@ namespace MelonLoader.Installer.App.Utils
                 Drawable? iconDrawable = package.LoadIcon(pm);
                 if (iconDrawable != null)
                 {
-                    int width = iconDrawable.IntrinsicWidth > 0 ? iconDrawable.IntrinsicWidth : 128;
-                    int height = iconDrawable.IntrinsicHeight > 0 ? iconDrawable.IntrinsicHeight : 128;
+                    // Anything but a bitmap can be drawn larger than its own size, which is small on low-density devices
+                    int minimum = iconDrawable is BitmapDrawable ? 1 : 192;
+                    int width = Math.Max(iconDrawable.IntrinsicWidth, minimum);
+                    int height = Math.Max(iconDrawable.IntrinsicHeight, minimum);
 
                     Android.Graphics.Bitmap bitmap = Android.Graphics.Bitmap.CreateBitmap(width, height, Android.Graphics.Bitmap.Config.Argb8888!);
 

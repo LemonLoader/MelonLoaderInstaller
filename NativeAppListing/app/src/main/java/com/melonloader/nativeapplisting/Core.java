@@ -155,19 +155,23 @@ public class Core {
         System.out.flush();
     }
 
+    // Shown at 60 units, which is up to 180 pixels on high-DPI screens
+    private static final int ICON_SIZE = 192;
+
     public static String drawableToBase64(Drawable drawable) {
         if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
             Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
-            return bitmapToBase64(scaleBitmap(bitmap, 64, 64));
+            return bitmapToBase64(scaleBitmap(bitmap, ICON_SIZE, ICON_SIZE));
         }
 
         Bitmap bitmap = convertToBitmap(drawable);
-        return bitmapToBase64(scaleBitmap(bitmap, 64, 64));
+        return bitmapToBase64(scaleBitmap(bitmap, ICON_SIZE, ICON_SIZE));
     }
 
     private static Bitmap convertToBitmap(Drawable drawable) {
-        int width = drawable.getIntrinsicWidth() > 0 ? drawable.getIntrinsicWidth() : 128;
-        int height = drawable.getIntrinsicHeight() > 0 ? drawable.getIntrinsicHeight() : 128;
+        // Not a bitmap, so it can be drawn larger than its own size
+        int width = Math.max(drawable.getIntrinsicWidth(), ICON_SIZE);
+        int height = Math.max(drawable.getIntrinsicHeight(), ICON_SIZE);
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
@@ -196,7 +200,7 @@ public class Core {
     @SuppressLint("NewApi")
     private static String bitmapToBase64(Bitmap bitmap) {
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 75, byteArrayOutputStream);
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, byteArrayOutputStream);
         byte[] byteArray = byteArrayOutputStream.toByteArray();
         return Base64.encodeToString(byteArray, Base64.DEFAULT).trim().replace("\n", "").replace("\r", "");
     }
