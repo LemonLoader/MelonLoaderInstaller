@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 
 namespace MelonLoader.Installer.Core;
@@ -33,6 +33,12 @@ public class PatchInfo
     /// Files the patcher itself created, removed by the clean up step.
     /// </summary>
     internal System.Collections.Generic.List<string> CreatedFiles { get; } = [];
+
+    /// <summary>
+    /// Original raw APK Signing Blocks captured before patching, keyed by output APK path,
+    /// so SkipSigning can restore the original V2/V3 certificate block after repacking and aligning.
+    /// </summary>
+    internal System.Collections.Generic.Dictionary<string, byte[]> OriginalSigningBlocks { get; } = [];
 
     private readonly PatchArguments _arguments;
 

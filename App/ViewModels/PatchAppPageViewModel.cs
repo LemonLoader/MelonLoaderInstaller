@@ -88,6 +88,18 @@ public class PatchAppPageViewModel : BindableObject
     public string PermissionsChevron => PermissionsExpanded ? "▴" : "▾";
     public string PermissionsText => Options.PermissionsDescription;
     public ICommand TogglePermissionsCommand { get; }
+    public ICommand ToggleSkipSigningCommand { get; }
+
+    public bool SkipSigning
+    {
+        get => Options.SkipSigning;
+        set
+        {
+            if (Options.SkipSigning == value)
+                return;
+            SetOptions(Options with { SkipSigning = value });
+        }
+    }
 
     public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(HasCustomOptions ? " (customized)" : "")}";
     public string PatchButtonText => HasCustomOptions ? "Patch (custom options)" : "Patch";
@@ -105,6 +117,7 @@ public class PatchAppPageViewModel : BindableObject
         ChooseUnityDependenciesCommand = new Command(async () => await ChooseUnityDependencies());
         ResetOptionsCommand = new Command(() => { Plugin.ClearPlugins(); SetOptions(PatchOptions.Default); RefreshPlugins(); });
         TogglePermissionsCommand = new Command(() => PermissionsExpanded = !PermissionsExpanded);
+        ToggleSkipSigningCommand = new Command(() => SkipSigning = !SkipSigning);
 #if DEBUG
         DebugHooks.RefreshPlugins = RefreshPlugins;
         DebugHooks.ExpandOptions = () => MainThread.BeginInvokeOnMainThread(() => AdvancedExpanded = PermissionsExpanded = true);
@@ -185,13 +198,14 @@ public class PatchAppPageViewModel : BindableObject
     private void SetOptions(PatchOptions options)
     {
         Options = options;
-        AppLog.Info($"Patch options: MelonLoader = {options.MelonDataDescription}; Unity dependencies = {options.UnityDependenciesDescription}");
+        AppLog.Info($"Patch options: MelonLoader = {options.MelonDataDescription}; Unity dependencies = {options.UnityDependenciesDescription}; Signing = {options.SigningDescription}");
         OnPropertyChanged(nameof(AdvancedHeader));
         OnPropertyChanged(nameof(PatchButtonText));
         OnPropertyChanged(nameof(MelonDataText));
         OnPropertyChanged(nameof(UnityDependenciesText));
         OnPropertyChanged(nameof(HasCustomOptions));
         OnPropertyChanged(nameof(PermissionsText));
+        OnPropertyChanged(nameof(SkipSigning));
         SyncPermissionChoices();
     }
 
