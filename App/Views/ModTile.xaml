@@ -1,22 +1,24 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- A mod's icon, over its first letter for mods without one -->
+<!-- A mod's icon, or its first letter on a color if it has none or it didn't load -->
 <Border xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
         xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
         xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
         x:Class="MelonLoader.Installer.App.Views.ModTile"
         x:Name="Tile"
         x:DataType="viewmodels:ModItem"
-        BackgroundColor="{Binding TileColor}"
         StrokeThickness="0"
         StrokeShape="RoundRectangle 10">
     <Grid>
-        <Label Text="{Binding Letter}"
-               TextColor="{StaticResource Dark}"
-               FontFamily="InterSemiBold"
-               FontSize="20"
-               HorizontalOptions="Center"
-               VerticalOptions="Center" />
-        <Image Source="{Binding Icon}"
+        <Grid x:Name="Placeholder" BackgroundColor="{Binding TileColor}">
+            <Label Text="{Binding Letter}"
+                   TextColor="{StaticResource Dark}"
+                   FontFamily="InterSemiBold"
+                   FontSize="20"
+                   HorizontalOptions="Center"
+                   VerticalOptions="Center" />
+        </Grid>
+        <Image x:Name="Picture"
+               Source="{Binding Icon}"
                Aspect="AspectFill"
                WidthRequest="{Binding WidthRequest, Source={x:Reference Tile}, x:DataType=Border}"
                HeightRequest="{Binding HeightRequest, Source={x:Reference Tile}, x:DataType=Border}" />

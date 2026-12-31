@@ -141,20 +141,22 @@
                                             <Label Text="{Binding Name, Mode=OneTime}"
                                                    FlexLayout.Shrink="1"
                                                    Style="{StaticResource ItemTitle}" />
-                                            <Border IsVisible="{Binding HasBadge, Mode=OneTime}"
-                                                    FlexLayout.Shrink="0"
-                                                    BackgroundColor="{StaticResource Raised}"
-                                                    StrokeThickness="0"
-                                                    StrokeShape="RoundRectangle 6"
-                                                    Padding="6,1"
-                                                    Margin="8,0,0,0">
-                                                <Label Text="{Binding Badge, Mode=OneTime}" TextColor="{StaticResource ExtraLight}" FontSize="10" />
-                                            </Border>
+                                            <!-- Padding for the gaps: FlexLayout counts margins twice -->
+                                            <ContentView IsVisible="{Binding HasBadge, Mode=OneTime}"
+                                                         FlexLayout.Shrink="0"
+                                                         Padding="6,0,0,0">
+                                                <Border BackgroundColor="{StaticResource Raised}"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 6"
+                                                        Padding="6,1">
+                                                    <Label Text="{Binding Badge, Mode=OneTime}" TextColor="{StaticResource ExtraLight}" FontSize="10" />
+                                                </Border>
+                                            </ContentView>
                                             <Label Text="⚠"
                                                    IsVisible="{Binding HasWarning, Mode=OneTime}"
                                                    FlexLayout.Shrink="0"
                                                    TextColor="#ffa94d"
-                                                   Margin="8,0,0,0" />
+                                                   Padding="6,0,0,0" />
                                         </FlexLayout>
                                         <Label Text="{Binding Detail, Mode=OneTime}"
                                                Style="{StaticResource Secondary}"
