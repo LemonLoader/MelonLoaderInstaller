@@ -15,7 +15,7 @@
             <Label Text="{Binding Title}"
                    AutomationId="ConsoleTitle"
                    FontSize="Title"
-                   FontAttributes="Bold"
+                   FontFamily="InterSemiBold"
                    TextColor="{Binding TitleColor}" />
             <ActivityIndicator Grid.Column="1"
                                IsRunning="{Binding IsRunning}"
@@ -34,9 +34,9 @@
                Padding="25,0,25,10" />
 
         <Border Grid.Row="2"
-                Stroke="{StaticResource Primary}"
+                StrokeThickness="0"
                 Background="{StaticResource Primary}"
-                StrokeShape="RoundRectangle 15,15,15,15"
+                StrokeShape="RoundRectangle 14"
                 Padding="10"
                 Margin="20,0,20,10">
             <CollectionView ItemsSource="{Binding Entries}"

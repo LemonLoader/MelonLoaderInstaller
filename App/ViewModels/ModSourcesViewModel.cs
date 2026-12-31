@@ -14,11 +14,10 @@ public class ModSourcesViewModel : BindableObject
 
     public bool IsGitHub { get => _isGitHub; private set { _isGitHub = value; foreach (string p in new[] { nameof(IsGitHub), nameof(IsThunderstore), nameof(GitHubColor), nameof(GitHubTextColor), nameof(ThunderstoreColor), nameof(ThunderstoreTextColor) }) OnPropertyChanged(p); } }
     public bool IsThunderstore => !IsGitHub;
-    public Color GitHubColor => TabColor(IsGitHub);
-    public Color GitHubTextColor => TabColor(!IsGitHub);
-    public Color ThunderstoreColor => TabColor(!IsGitHub);
-    public Color ThunderstoreTextColor => TabColor(IsGitHub);
-    private static Color TabColor(bool selected) => Color.FromArgb(selected ? "#fff9bf" : "#161613");
+    public Color GitHubColor => ModsPageViewModel.TabColor(IsGitHub);
+    public Color GitHubTextColor => ModsPageViewModel.TabTextColor(IsGitHub);
+    public Color ThunderstoreColor => ModsPageViewModel.TabColor(!IsGitHub);
+    public Color ThunderstoreTextColor => ModsPageViewModel.TabTextColor(!IsGitHub);
 
     public string Repo { get; set; } = "";
     public string Asset { get; set; } = "";

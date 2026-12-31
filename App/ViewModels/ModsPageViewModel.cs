@@ -35,10 +35,11 @@ public class ModsPageViewModel : BindableObject
     public bool ShowsBrowse => IsReady && !_showsInstalled;
     public bool ShowsInstalled => IsReady && _showsInstalled;
     public Color BrowseColor => TabColor(!_showsInstalled);
-    public Color BrowseTextColor => TabColor(_showsInstalled);
+    public Color BrowseTextColor => TabTextColor(!_showsInstalled);
     public Color InstalledColor => TabColor(_showsInstalled);
-    public Color InstalledTextColor => TabColor(!_showsInstalled);
-    private static Color TabColor(bool selected) => Color.FromArgb(selected ? "#fff9bf" : "#272e25");
+    public Color InstalledTextColor => TabTextColor(_showsInstalled);
+    internal static Color TabColor(bool selected) => selected ? Color.FromArgb("#3b4538") : Colors.Transparent;
+    internal static Color TabTextColor(bool selected) => Color.FromArgb(selected ? "#fff9bf" : "#a4b0a2");
 
     public IReadOnlyList<ModItem> Items { get; private set; } = [];
     public IReadOnlyList<SourceChip> Chips { get; private set; } = [];
@@ -249,7 +250,7 @@ public class ModsPageViewModel : BindableObject
         ModEntry? firstOther = found.FirstOrDefault(m => !m.Featured);
         return found.Select(m => new ModItem(mods, m, mods.FindInstalled(m.Id))
         {
-            Section = !sections ? null : m == found[0] ? "FEATURED" : m == firstOther ? "ALL MODS" : null,
+            Section = !sections ? null : m == found[0] ? "Featured" : m == firstOther ? "All mods" : null,
         }).ToList();
     }
 
@@ -280,7 +281,7 @@ public class ModsPageViewModel : BindableObject
 
     public sealed record SourceChip(string Name, bool Selected, ICommand SelectCommand)
     {
-        public Color Background => TabColor(Selected);
-        public Color TextColor => TabColor(!Selected);
+        public Color Background => Color.FromArgb(Selected ? "#3b4538" : "#272e25");
+        public Color TextColor => TabTextColor(Selected);
     }
 }

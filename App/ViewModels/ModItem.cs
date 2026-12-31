@@ -28,9 +28,14 @@ public sealed class ModItem
     public string Letter { get; }
     public Color TileColor { get; }
 
+    public string SourceName { get; }
+
+    /// <summary>Where it's from, unless that's Thunderstore like most.</summary>
     public string Badge { get; }
-    public Color BadgeColor { get; }
+    public bool HasBadge => Badge.Length > 0;
     public string Detail { get; }
+    public string Description { get; } = "";
+    public bool HasDescription => Description.Length > 0;
 
     public bool HasUpdate { get; }
     public bool IsBlocked => Entry?.Blocker != null;
@@ -39,6 +44,8 @@ public sealed class ModItem
 
     public string ActionText { get; }
     public bool ShowsAction { get; }
+    public Color ActionBackground => Color.FromArgb(HasUpdate ? "#fff9bf" : "#3b4538");
+    public Color ActionTextColor => Color.FromArgb(HasUpdate ? "#161613" : "#fff9bf");
     public bool ShowsInstalled { get; }
     public bool ShowsRemove { get; }
 
@@ -60,18 +67,17 @@ public sealed class ModItem
         Letter = manualFile != null || Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
         TileColor = Color.FromArgb(manualFile != null ? "#dee2e6" : _tileColors[Name.Sum(c => c) % _tileColors.Length]);
 
-        (Badge, string badgeColor) = entry == null ? (manualFile != null ? "Manual" : "No source", "#969696")
-            : ModManager.IsLocal(entry.Source) ? ("Local", "#e599f7")
-            : entry.Source.Type == ModSourceConfig.Thunderstore ? ("Thunderstore", "#91a7ff")
-            : ("GitHub", "#dbf4dd");
-        BadgeColor = Color.FromArgb(badgeColor);
+        SourceName = entry == null ? (manualFile != null ? "Manual" : "No source")
+            : entry.Source.Type == ModSourceConfig.Thunderstore ? "Thunderstore" : "GitHub";
+        Badge = entry != null && ModManager.IsLocal(entry.Source) ? "Local" : SourceName == "Thunderstore" ? "" : SourceName;
 
         HasUpdate = entry != null && installed != null && mods.Catalog.FindUpdate(installed) != null;
-        Detail = manualFile != null ? $"{manualFile} · not from a source"
-            : IsBlocked && installed == null ? entry!.Blocker!.Text
+        Detail = manualFile != null ? $"In {Path.GetDirectoryName(manualFile)}, copied there by hand"
             : HasUpdate ? $"{Version(installed!.Version)} → {Version(entry!.Version)}"
-            : inInstalledList ? $"{Version(installed!.Version)}{(entry == null ? "" : " · up to date")}"
-            : $"{Author} · {Version(entry?.Version ?? installed!.Version)}{(string.IsNullOrWhiteSpace(entry?.Description) ? "" : $" · {entry.Description}")}";
+            : inInstalledList ? $"{Version(installed!.Version)}{(entry == null ? "" : " · Up to date")}"
+            : $"{Author} · {Version(entry?.Version ?? installed!.Version)}";
+        if (!inInstalledList)
+            Description = (IsBlocked ? entry!.Blocker!.Text : entry?.Description ?? "").ReplaceLineEndings(" ").Trim();
 
         ActionText = HasUpdate ? "Update" : "Get";
         ShowsAction = entry != null && !IsBlocked && (installed == null || HasUpdate);

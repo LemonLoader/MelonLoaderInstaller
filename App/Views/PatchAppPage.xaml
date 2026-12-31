@@ -17,26 +17,20 @@
     <Grid RowDefinitions="Auto, Auto, Auto, *, Auto">
         <Label Grid.Row="0"
                Text="Patcher"
-               FontSize="Title"
-               FontAttributes="Bold"
-               TextColor="{StaticResource Light}"
-               Padding="25" />
+               Style="{StaticResource PageTitle}"
+               Padding="24,20,24,16" />
         <Border Grid.Row="1"
                 x:Name="AppDisplay"
                 AutomationId="SelectedApp"
                 x:DataType="utils:UnityApplicationFinder+Data"
-                Stroke="{StaticResource Primary}"
-                Background="{StaticResource Primary}"
-                StrokeShape="RoundRectangle 15,15,15,15"
-                Padding="10"
-                Margin="20,0,20,10">
-            <Grid>
+                Style="{StaticResource Card}">
+            <Grid ColumnSpacing="14">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="100" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Image Grid.RowSpan="2"
@@ -50,35 +44,29 @@
                     <Label Text="{Binding AppName}"
                            FlexLayout.Shrink="1"
                            TextColor="{StaticResource Light}"
-                           FontAttributes="Bold"
+                           FontFamily="InterSemiBold"
                            LineBreakMode="TailTruncation" />
                     <Label Text="{Binding StatusString}"
                            FlexLayout.Shrink="0"
-                           TextColor="{StaticResource ExtraLight}" />
+                           TextColor="{StaticResource Muted}" />
                 </FlexLayout>
 
                 <Label Grid.Row="1"
                        Grid.Column="1"
                        Text="{Binding PackageName}"
-                       FontAttributes="Italic"
+                       Style="{StaticResource Secondary}"
                        LineBreakMode="TailTruncation" />
             </Grid>
         </Border>
         <Border Grid.Row="2"
                 AutomationId="PatchButton"
-                Stroke="{StaticResource Light}"
-                Background="{StaticResource Light}"
-                StrokeShape="RoundRectangle 15,15,15,15"
-                Padding="10"
-                Margin="20,0,20,10">
+                Style="{StaticResource PrimaryButton}">
             <Border.GestureRecognizers>
                 <TapGestureRecognizer Command="{Binding PatchTappedCommand}" />
             </Border.GestureRecognizers>
 
             <Label Text="{Binding PatchButtonText}"
-                   TextColor="{StaticResource Primary}"
-                   FontSize="Small"
-                   HorizontalTextAlignment="Center" />
+                   Style="{StaticResource PrimaryButtonLabel}" />
         </Border>
 
         <ScrollView Grid.Row="3">
@@ -102,7 +90,7 @@
                         <Grid ColumnDefinitions="*, Auto">
                             <VerticalStackLayout>
                                 <Label Text="MelonLoader version"
-                                       TextColor="{StaticResource ExtraLight}"
+                                       TextColor="{StaticResource Muted}"
                                        FontSize="12" />
                                 <Label Text="{Binding MelonDataText}"
                                        TextColor="{StaticResource Light}"
@@ -111,6 +99,7 @@
                             </VerticalStackLayout>
                             <Label Grid.Column="1"
                                    Text="▾"
+                                   FontSize="18"
                                    TextColor="{StaticResource Light}"
                                    VerticalOptions="Center" />
                         </Grid>
@@ -124,7 +113,7 @@
                         <Grid ColumnDefinitions="*, Auto">
                             <VerticalStackLayout>
                                 <Label Text="Unity dependencies"
-                                       TextColor="{StaticResource ExtraLight}"
+                                       TextColor="{StaticResource Muted}"
                                        FontSize="12" />
                                 <Label Text="{Binding UnityDependenciesText}"
                                        TextColor="{StaticResource Light}"
@@ -133,6 +122,7 @@
                             </VerticalStackLayout>
                             <Label Grid.Column="1"
                                    Text="▾"
+                                   FontSize="18"
                                    TextColor="{StaticResource Light}"
                                    VerticalOptions="Center" />
                         </Grid>
@@ -147,7 +137,7 @@
                                 </Grid.GestureRecognizers>
                                 <VerticalStackLayout>
                                     <Label Text="Game permissions"
-                                           TextColor="{StaticResource ExtraLight}"
+                                           TextColor="{StaticResource Muted}"
                                            FontSize="12" />
                                     <Label Text="{Binding PermissionsText}"
                                            TextColor="{StaticResource Light}"
@@ -156,6 +146,7 @@
                                 </VerticalStackLayout>
                                 <Label Grid.Column="1"
                                        Text="{Binding PermissionsChevron}"
+                                       FontSize="18"
                                        TextColor="{StaticResource Light}"
                                        VerticalOptions="Center" />
                             </Grid>
@@ -177,7 +168,7 @@
                                                        TextColor="{StaticResource Light}"
                                                        FontSize="14" />
                                                 <Label Text="{Binding Description}"
-                                                       TextColor="{StaticResource ExtraLight}"
+                                                       TextColor="{StaticResource Muted}"
                                                        FontSize="12"
                                                        LineBreakMode="WordWrap" />
                                             </VerticalStackLayout>
@@ -188,7 +179,7 @@
 
                             <Label IsVisible="{Binding PermissionsExpanded}"
                                    Text="Storage and internet access are always added, MelonLoader needs them."
-                                   TextColor="{StaticResource ExtraLight}"
+                                   TextColor="{StaticResource Muted}"
                                    FontSize="12"
                                    Margin="0,6,0,0" />
                         </VerticalStackLayout>
@@ -198,7 +189,7 @@
                             Style="{StaticResource Card}">
                         <VerticalStackLayout>
                             <Label Text="Custom patches"
-                                   TextColor="{StaticResource ExtraLight}"
+                                   TextColor="{StaticResource Muted}"
                                    FontSize="12" />
                             <Label Text="{Binding PluginsText}"
                                    TextColor="{StaticResource Light}"
@@ -214,7 +205,7 @@
                                                        TextColor="{StaticResource Light}"
                                                        FontSize="14" />
                                                 <Label Text="{Binding Detail}"
-                                                       TextColor="{StaticResource ExtraLight}"
+                                                       TextColor="{StaticResource Muted}"
                                                        FontSize="12"
                                                        LineBreakMode="WordWrap" />
                                             </VerticalStackLayout>
@@ -236,9 +227,7 @@
                             <Label x:Name="CustomPatchButton"
                                    AutomationId="CustomPatchButton"
                                    Text="Add a custom patch (.dll)"
-                                   TextColor="{StaticResource Light}"
-                                   TextDecorations="Underline"
-                                   FontSize="13"
+                                   Style="{StaticResource Link}"
                                    Margin="0,6,0,0">
                                 <Label.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding CustomPatchCommand}" />
@@ -250,9 +239,7 @@
                     <Label AutomationId="ResetOptions"
                            Text="Reset to defaults"
                            IsVisible="{Binding HasCustomOptions}"
-                           TextColor="{StaticResource ExtraLight}"
-                           TextDecorations="Underline"
-                           FontSize="13"
+                           Style="{StaticResource Link}"
                            HorizontalOptions="Center"
                            Padding="10,0,10,10">
                         <Label.GestureRecognizers>
@@ -266,15 +253,14 @@
         <Border Grid.Row="4"
                 x:Name="RestoreAPKButton"
                 AutomationId="RestoreButton"
-                Style="{StaticResource Card}">
+                Style="{StaticResource SecondaryButton}"
+                Margin="20,10,20,16">
             <Border.GestureRecognizers>
                 <TapGestureRecognizer Command="{Binding RestoreTappedCommand}" />
             </Border.GestureRecognizers>
 
             <Label Text="Restore Unpatched APK"
-                   TextColor="{StaticResource Light}"
-                   FontSize="Small"
-                   HorizontalTextAlignment="Center" />
+                   Style="{StaticResource SecondaryButtonLabel}" />
         </Border>
     </Grid>
 </ContentPage>

@@ -20,28 +20,21 @@
                         AutomationId="AppList"
                         SelectionMode="None">
             <CollectionView.Header>
-                <Grid Padding="25"
-                      RowSpacing="10"
+                <Grid Padding="24,20,24,16"
+                      RowSpacing="4"
                       RowDefinitions="Auto,Auto,Auto"
                       ColumnDefinitions="*,Auto">
                     <Label Grid.Row="0"
                            Text="LemonLoader"
-                           FontSize="Title"
-                           FontAttributes="Bold"
-                           TextColor="{StaticResource Light}" />
+                           Style="{StaticResource PageTitle}" />
                     <Label Grid.Row="1"
                            Text="Select an app to patch."
-                           FontSize="Caption"
-                           FontAttributes="Italic"
-                           Padding="5,0,0,0"
-                           TextColor="{StaticResource ExtraLight}" />
+                           Style="{StaticResource Secondary}" />
                     <Label Grid.Row="2"
                            Grid.ColumnSpan="2"
                            Text="{Binding StatusText}"
                            IsVisible="{Binding HasStatusText}"
-                           FontSize="Small"
-                           FontAttributes="Bold"
-                           Padding="5,0,0,0"
+                           FontSize="14"
                            TextColor="{StaticResource ExtraLight}" />
                     <Button Grid.Row="0"
                             Grid.Column="1"
@@ -65,7 +58,8 @@
                                                       CommandParameter="{Binding}" />
                             </Border.GestureRecognizers>
                             <Grid RowDefinitions="Auto,Auto"
-                                  ColumnDefinitions="100,*,Auto">
+                                  ColumnDefinitions="Auto,*,Auto"
+                                  ColumnSpacing="14">
                                 <Image Grid.RowSpan="2"
                                        Source="{Binding RawIconData, Mode=OneTime, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                        Aspect="AspectFill"
@@ -77,24 +71,24 @@
                                     <Label Text="{Binding AppName, Mode=OneTime}"
                                            FlexLayout.Shrink="1"
                                            TextColor="{StaticResource Light}"
-                                           FontAttributes="Bold"
+                                           FontFamily="InterSemiBold"
                                            LineBreakMode="TailTruncation" />
                                     <Label Text="{Binding StatusString, Mode=OneTime}"
                                            FlexLayout.Shrink="0"
-                                           TextColor="{StaticResource ExtraLight}" />
+                                           TextColor="{StaticResource Muted}" />
                                 </FlexLayout>
 
                                 <Label Grid.Row="1"
                                        Grid.Column="1"
                                        Text="{Binding PackageName, Mode=OneTime}"
-                                       FontAttributes="Italic"
+                                       Style="{StaticResource Secondary}"
                                        LineBreakMode="TailTruncation" />
                                 <Button Grid.RowSpan="2"
                                         Grid.Column="2"
                                         Text="Mods"
                                         IsVisible="{Binding IsPatched, Mode=OneTime}"
                                         AutomationId="ModsButton"
-                                        Style="{StaticResource SmallOutlineButton}"
+                                        Style="{StaticResource SmallButton}"
                                         Command="{Binding BindingContext.ModsTappedCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
                                         CommandParameter="{Binding}" />
                             </Grid>

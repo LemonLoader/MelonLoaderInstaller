@@ -3,44 +3,38 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MelonLoader.Installer.App.Views.ModSourcesPage"
              xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
              x:DataType="viewmodels:ModSourcesViewModel">
+    <Shell.BackButtonBehavior>
+        <!-- The page has its own -->
+        <BackButtonBehavior IsVisible="False" />
+    </Shell.BackButtonBehavior>
+
     <Grid RowDefinitions="Auto, *">
-        <Label Text="‹ Mods"
-               TextColor="{StaticResource Light}"
-               FontSize="15"
-               HorizontalOptions="Start"
-               Padding="20,16,20,10">
-            <Label.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding BackCommand}" />
-            </Label.GestureRecognizers>
-        </Label>
+        <Button Text="{utils:Icon Back, Size=16, Color={StaticResource Light}}"
+                ToolTipProperties.Text="Back"
+                Style="{StaticResource IconButton}"
+                HorizontalOptions="Start"
+                Margin="12,12,0,8"
+                Command="{Binding BackCommand}" />
 
         <ScrollView Grid.Row="1">
             <VerticalStackLayout>
-                <Label Text="Sources"
-                       FontSize="Title"
-                       FontAttributes="Bold"
-                       TextColor="{StaticResource Light}"
-                       Padding="20,0" />
-                <Label Text="{Binding Subtitle}"
-                       FontSize="12"
-                       FontAttributes="Italic"
-                       TextColor="{StaticResource ExtraLight}"
-                       Padding="22,2,22,14" />
+                <Label Text="Sources" Style="{StaticResource PageTitle}" Padding="20,0" />
+                <Label Text="{Binding Subtitle}" Style="{StaticResource Secondary}" FontSize="13" Padding="20,4,20,16" />
 
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Sources}">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="viewmodels:ModSourcesViewModel+SourceItem">
-                            <Border Style="{StaticResource Card}">
-                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="12">
-                                    <Ellipse Fill="{Binding StateColor}" HeightRequest="9" WidthRequest="9" VerticalOptions="Center" />
-                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
-                                        <Label Text="{Binding Name}" TextColor="{StaticResource Light}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
-                                        <Label Text="{Binding Detail}" TextColor="{StaticResource ExtraLight}" FontSize="12" LineBreakMode="WordWrap" />
-                                        <Label Text="Added by you. Suggest it for everyone"
+                            <Border Style="{StaticResource Card}" Padding="14,12">
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="14">
+                                    <Border BackgroundColor="{Binding StateColor}" StrokeThickness="0" StrokeShape="RoundRectangle 5" HeightRequest="10" WidthRequest="10" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="3">
+                                        <Label Text="{Binding Name}" Style="{StaticResource ItemTitle}" />
+                                        <Label Text="{Binding Detail}" Style="{StaticResource Secondary}" LineBreakMode="WordWrap" />
+                                        <Label Text="Suggest it for everyone  ›"
                                                IsVisible="{Binding IsLocal}"
-                                               TextColor="#e599f7"
-                                               TextDecorations="Underline"
+                                               Style="{StaticResource Link}"
                                                FontSize="12">
                                             <Label.GestureRecognizers>
                                                 <TapGestureRecognizer Command="{Binding SuggestCommand}" />
@@ -48,12 +42,10 @@
                                         </Label>
                                     </VerticalStackLayout>
                                     <Button Grid.Column="2"
-                                            Text="✕"
+                                            Text="{utils:Icon Delete, Size=16, Color={StaticResource Muted}}"
                                             IsVisible="{Binding IsLocal}"
                                             ToolTipProperties.Text="Remove"
-                                            Style="{StaticResource SmallOutlineButton}"
-                                            BorderWidth="0"
-                                            Margin="0"
+                                            Style="{StaticResource IconButton}"
                                             Command="{Binding RemoveCommand}" />
                                 </Grid>
                             </Border>
@@ -61,64 +53,60 @@
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
 
-                <Label Text="ADD SOURCE"
-                       TextColor="{StaticResource Light}"
-                       Opacity="0.7"
-                       FontSize="11"
-                       FontAttributes="Bold"
-                       Padding="24,8,24,8" />
-                <Border Style="{StaticResource Card}">
-                    <VerticalStackLayout Spacing="8">
-                        <Border BackgroundColor="{StaticResource Dark}" StrokeThickness="0" StrokeShape="RoundRectangle 12" Padding="3">
+                <Label Text="Add your own" Style="{StaticResource SectionTitle}" Padding="24,14,24,8" />
+                <Border Style="{StaticResource Card}" Padding="14">
+                    <VerticalStackLayout Spacing="12">
+                        <Border BackgroundColor="{StaticResource Dark}" StrokeThickness="0" StrokeShape="RoundRectangle 12" Padding="4">
                             <Grid ColumnDefinitions="*, *">
-                                <Border BackgroundColor="{Binding GitHubColor}" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="0,6">
+                                <Border BackgroundColor="{Binding GitHubColor}" StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="0,8">
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding GitHubCommand}" />
                                     </Border.GestureRecognizers>
-                                    <Label Text="GitHub repo" TextColor="{Binding GitHubTextColor}" FontAttributes="Bold" FontSize="12" HorizontalTextAlignment="Center" />
+                                    <Label Text="GitHub repo" TextColor="{Binding GitHubTextColor}" FontFamily="InterSemiBold" FontSize="13" HorizontalTextAlignment="Center" />
                                 </Border>
-                                <Border Grid.Column="1" BackgroundColor="{Binding ThunderstoreColor}" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="0,6">
+                                <Border Grid.Column="1" BackgroundColor="{Binding ThunderstoreColor}" StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="0,8">
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding ThunderstoreCommand}" />
                                     </Border.GestureRecognizers>
-                                    <Label Text="Thunderstore" TextColor="{Binding ThunderstoreTextColor}" FontAttributes="Bold" FontSize="12" HorizontalTextAlignment="Center" />
+                                    <Label Text="Thunderstore" TextColor="{Binding ThunderstoreTextColor}" FontFamily="InterSemiBold" FontSize="13" HorizontalTextAlignment="Center" />
                                 </Border>
                             </Grid>
                         </Border>
 
                         <VerticalStackLayout IsVisible="{Binding IsGitHub}" Spacing="6">
-                            <Label Text="Repository" TextColor="{StaticResource ExtraLight}" FontSize="12" />
-                            <Entry Text="{Binding Repo}" AutomationId="SourceRepo" Placeholder="owner/repo" PlaceholderColor="{StaticResource MidGray}" TextColor="{StaticResource Light}" BackgroundColor="{StaticResource Dark}" />
-                            <Label Text="Release file, as a regex (optional)" TextColor="{StaticResource ExtraLight}" FontSize="12" />
-                            <Entry Text="{Binding Asset}" Placeholder="The first .zip or .dll" PlaceholderColor="{StaticResource MidGray}" TextColor="{StaticResource Light}" BackgroundColor="{StaticResource Dark}" />
-                            <HorizontalStackLayout Spacing="6">
+                            <Label Text="Repository" Style="{StaticResource Secondary}" />
+                            <Border Style="{StaticResource Field}" Margin="0,0,0,6">
+                                <Entry Text="{Binding Repo}" AutomationId="SourceRepo" Placeholder="owner/repo" Style="{StaticResource FieldEntry}" />
+                            </Border>
+                            <Label Text="Release file, as a regex (optional)" Style="{StaticResource Secondary}" />
+                            <Border Style="{StaticResource Field}" Margin="0,0,0,6">
+                                <Entry Text="{Binding Asset}" Placeholder="The first .zip or .dll" Style="{StaticResource FieldEntry}" />
+                            </Border>
+                            <HorizontalStackLayout Spacing="4">
                                 <CheckBox IsChecked="{Binding Prerelease}" Color="{StaticResource Light}" />
                                 <Label Text="Include prereleases" TextColor="{StaticResource ExtraLight}" FontSize="13" VerticalOptions="Center" />
                             </HorizontalStackLayout>
                         </VerticalStackLayout>
 
                         <VerticalStackLayout IsVisible="{Binding IsThunderstore}" Spacing="6">
-                            <Label Text="Community" TextColor="{StaticResource ExtraLight}" FontSize="12" />
-                            <Entry Text="{Binding Community}" Placeholder="Name from thunderstore.io/c/name" PlaceholderColor="{StaticResource MidGray}" TextColor="{StaticResource Light}" BackgroundColor="{StaticResource Dark}" />
+                            <Label Text="Community" Style="{StaticResource Secondary}" />
+                            <Border Style="{StaticResource Field}" Margin="0,0,0,6">
+                                <Entry Text="{Binding Community}" Placeholder="Name from thunderstore.io/c/name" Style="{StaticResource FieldEntry}" />
+                            </Border>
                         </VerticalStackLayout>
 
-                        <Label Text="Mods run code inside the game. Only add sources you trust."
-                               TextColor="{StaticResource ExtraLight}"
-                               FontSize="12" />
+                        <Label Text="Mods run code inside the game. Only add sources you trust." Style="{StaticResource Secondary}" />
                         <Button Text="{Binding AddText}"
                                 AutomationId="AddSourceButton"
-                                Style="{StaticResource SmallButton}"
-                                Margin="0"
+                                Style="{StaticResource SmallPrimaryButton}"
                                 Command="{Binding AddCommand}" />
                     </VerticalStackLayout>
                 </Border>
 
                 <Label Text="{Binding IndexLocation, StringFormat='Mod index: {0}'}"
-                       TextColor="{StaticResource MidGray}"
-                       TextDecorations="Underline"
-                       FontSize="11"
+                       Style="{StaticResource Secondary}"
                        LineBreakMode="CharacterWrap"
-                       Padding="24,4,24,20">
+                       Padding="24,6,24,20">
                     <Label.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding ChangeIndexCommand}" />
                     </Label.GestureRecognizers>

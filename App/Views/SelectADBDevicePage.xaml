@@ -2,23 +2,26 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="MelonLoader.Installer.App.Views.SelectADBDevicePage"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
              xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
              xmlns:adb="clr-namespace:AdvancedSharpAdbClient.Models;assembly=AdvancedSharpAdbClient"
              xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
              x:DataType="viewmodels:SelectADBDevicePageViewModel"
              x:Name="Page">
 
+    <ContentPage.Resources>
+        <toolkit:IsStringNotNullOrEmptyConverter x:Key="HasText" />
+    </ContentPage.Resources>
+
     <CollectionView ItemsSource="{Binding Devices}"
                     SelectionMode="None">
         <CollectionView.Header>
-            <Grid Padding="25"
-                  RowSpacing="10"
+            <Grid Padding="24,20,24,16"
+                  RowSpacing="4"
                   RowDefinitions="Auto,Auto"
                   ColumnDefinitions="*,Auto">
-                <Label Text="Select an ADB device."
-                       FontSize="Title"
-                       FontAttributes="Bold"
-                       TextColor="{StaticResource Light}" />
+                <Label Text="ADB Devices"
+                       Style="{StaticResource PageTitle}" />
 
                 <Button Grid.Column="1"
                         Text="{utils:Icon Refresh, Size=20, Color={StaticResource Light}}"
@@ -30,8 +33,8 @@
                 <Label Grid.Row="1"
                        Grid.ColumnSpan="2"
                        Text="{Binding StatusText}"
-                       FontSize="Small"
-                       TextColor="{StaticResource ExtraLight}" />
+                       IsVisible="{Binding StatusText, Converter={StaticResource HasText}}"
+                       Style="{StaticResource Secondary}" />
             </Grid>
         </CollectionView.Header>
         <CollectionView.ItemTemplate>
@@ -43,14 +46,12 @@
                         <VerticalStackLayout Spacing="2">
                             <Label Text="{Binding Model}"
                                    TextColor="{StaticResource Light}"
-                                   FontAttributes="Bold"
-                                   FontSize="Medium" />
+                                   FontFamily="InterSemiBold"
+                                   FontSize="16" />
                             <Label Text="{Binding Serial}"
-                                   TextColor="{StaticResource ExtraLight}"
-                                   FontSize="Micro" />
+                                   Style="{StaticResource Secondary}" />
                             <Label Text="{Binding State}"
-                                   TextColor="{StaticResource ExtraLight}"
-                                   FontSize="Micro" />
+                                   Style="{StaticResource Secondary}" />
 
                             <Border Style="{StaticResource PrimaryButton}"
                                     AutomationId="{Binding Serial}"
@@ -69,7 +70,7 @@
         </CollectionView.ItemTemplate>
         <CollectionView.Footer>
             <Border Style="{StaticResource PrimaryButton}"
-                    Margin="25,10,25,25">
+                    Margin="20,10,20,20">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ContinueTappedCommand}" />
                 </Border.GestureRecognizers>

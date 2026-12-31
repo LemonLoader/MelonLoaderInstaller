@@ -8,6 +8,9 @@
     <Color x:Key="ExtraLight">#dbf4dd</Color>
     <Color x:Key="Light">#fff9bf</Color>
     <Color x:Key="Dark">#161613</Color>
+    <!-- Controls on a card, and text that matters less -->
+    <Color x:Key="Raised">#3b4538</Color>
+    <Color x:Key="Muted">#a4b0a2</Color>
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>
     <Color x:Key="LightGray">#E5E5E1</Color>
@@ -425,16 +428,16 @@
     </Style>
 
     <Style x:Key="BaseStyle" TargetType="Element">
-        <Setter Property="Shell.BackgroundColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Black}}" />
-        <Setter Property="Shell.ForegroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
-        <Setter Property="Shell.TitleColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
-        <Setter Property="Shell.DisabledColor" Value="{AppThemeBinding Light={StaticResource LightGray}, Dark={StaticResource DarkGray}}" />
-        <Setter Property="Shell.UnselectedColor" Value="{AppThemeBinding Light={StaticResource LightGray}, Dark={StaticResource DarkGray}}" />
+        <Setter Property="Shell.BackgroundColor" Value="{StaticResource Dark}" />
+        <Setter Property="Shell.ForegroundColor" Value="{StaticResource Light}" />
+        <Setter Property="Shell.TitleColor" Value="{StaticResource Light}" />
+        <Setter Property="Shell.DisabledColor" Value="{StaticResource Muted}" />
+        <Setter Property="Shell.UnselectedColor" Value="{StaticResource Muted}" />
         <Setter Property="Shell.NavBarHasShadow" Value="False" />
-        <Setter Property="Shell.TabBarBackgroundColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Black}}" />
-        <Setter Property="Shell.TabBarForegroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
-        <Setter Property="Shell.TabBarTitleColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
-        <Setter Property="Shell.TabBarUnselectedColor" Value="{AppThemeBinding Light={StaticResource LightGray}, Dark={StaticResource DarkGray}}" />
+        <Setter Property="Shell.TabBarBackgroundColor" Value="{StaticResource Dark}" />
+        <Setter Property="Shell.TabBarForegroundColor" Value="{StaticResource Light}" />
+        <Setter Property="Shell.TabBarTitleColor" Value="{StaticResource Light}" />
+        <Setter Property="Shell.TabBarUnselectedColor" Value="{StaticResource Muted}" />
     </Style>
     <Style BasedOn="{StaticResource BaseStyle}" TargetType="ShellItem" ApplyToDerivedTypes="True" />
 
@@ -451,62 +454,116 @@
         <Setter Property="SelectedTabColor" Value="{AppThemeBinding Light={StaticResource DarkGray}, Dark={StaticResource LightGray}}" />
     </Style>
 
-    <!-- Shared building blocks for the app's pages -->
+    <!-- Shared building blocks for the app's pages. No outlines: they render as uneven hairlines -->
     <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Stroke" Value="{StaticResource Primary}" />
+        <Setter Property="StrokeThickness" Value="0" />
         <Setter Property="Background" Value="{StaticResource Primary}" />
-        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
-        <Setter Property="Padding" Value="10" />
-        <Setter Property="Margin" Value="20,0,20,10" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="Margin" Value="20,0,20,8" />
     </Style>
 
     <Style x:Key="PrimaryButton" TargetType="Border">
-        <Setter Property="Stroke" Value="{StaticResource Light}" />
+        <Setter Property="StrokeThickness" Value="0" />
         <Setter Property="Background" Value="{StaticResource Light}" />
-        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
-        <Setter Property="Padding" Value="10" />
-        <Setter Property="Margin" Value="20,0,20,10" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="Margin" Value="20,0,20,8" />
     </Style>
 
     <Style x:Key="PrimaryButtonLabel" TargetType="Label">
-        <Setter Property="TextColor" Value="{StaticResource Primary}" />
+        <Setter Property="TextColor" Value="{StaticResource Dark}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="HorizontalTextAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="SecondaryButton" TargetType="Border">
-        <Setter Property="Stroke" Value="{StaticResource Primary}" />
+        <Setter Property="StrokeThickness" Value="0" />
         <Setter Property="Background" Value="{StaticResource Primary}" />
-        <Setter Property="StrokeShape" Value="RoundRectangle 15,15,15,15" />
-        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+        <Setter Property="Padding" Value="12" />
     </Style>
 
     <Style x:Key="SecondaryButtonLabel" TargetType="Label">
         <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="HorizontalTextAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="SmallButton" TargetType="Button">
-        <Setter Property="TextColor" Value="{StaticResource Primary}" />
-        <Setter Property="BackgroundColor" Value="{StaticResource Light}" />
-        <Setter Property="BorderColor" Value="{StaticResource Light}" />
-        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="BackgroundColor" Value="{StaticResource Raised}" />
+        <Setter Property="BorderWidth" Value="0" />
         <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="FontFamily" Value="InterRegular" />
-        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="12,6" />
-        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="Padding" Value="14,7" />
         <Setter Property="MinimumHeightRequest" Value="34" />
         <Setter Property="MinimumWidthRequest" Value="34" />
         <Setter Property="VerticalOptions" Value="Center" />
     </Style>
 
-    <Style x:Key="SmallOutlineButton" TargetType="Button" BasedOn="{StaticResource SmallButton}">
-        <Setter Property="TextColor" Value="{StaticResource Light}" />
+    <Style x:Key="SmallPrimaryButton" TargetType="Button" BasedOn="{StaticResource SmallButton}">
+        <Setter Property="TextColor" Value="{StaticResource Dark}" />
+        <Setter Property="BackgroundColor" Value="{StaticResource Light}" />
+    </Style>
+
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource SmallButton}">
         <Setter Property="BackgroundColor" Value="Transparent" />
-        <Setter Property="BorderColor" Value="#66fff9bf" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="WidthRequest" Value="36" />
+        <Setter Property="HeightRequest" Value="36" />
+    </Style>
+
+    <Style x:Key="PageTitle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
+        <Setter Property="FontSize" Value="24" />
+    </Style>
+
+    <Style x:Key="ItemTitle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+    </Style>
+
+    <Style x:Key="Secondary" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Muted}" />
+        <Setter Property="FontFamily" Value="InterRegular" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style x:Key="SectionTitle" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Muted}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="24,10,24,8" />
+    </Style>
+
+    <Style x:Key="Link" TargetType="Label">
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="FontFamily" Value="InterSemiBold" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <!-- Around an Entry, which draws no box of its own -->
+    <Style x:Key="Field" TargetType="Border">
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="Background" Value="{StaticResource Dark}" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+        <Setter Property="Padding" Value="4,0" />
+    </Style>
+
+    <Style x:Key="FieldEntry" TargetType="Entry">
+        <Setter Property="TextColor" Value="{StaticResource Light}" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource Muted}" />
+        <Setter Property="FontFamily" Value="InterRegular" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="ClearButtonVisibility" Value="WhileEditing" />
     </Style>
 
 </ResourceDictionary>

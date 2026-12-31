@@ -62,10 +62,10 @@ public class ModDetailsViewModel : BindableObject
         }
 
         ModItem item = Item = new ModItem(mods, entry, installed);
-        Byline = string.Join(" · ", new[] { item.Author, ModItem.Version(entry?.Version ?? installed!.Version), entry?.Listing.Size > 0 ? Size(entry.Listing.Size) : null, entry?.Listing.Updated?.LocalDateTime.ToString("d") }.Where(s => !string.IsNullOrEmpty(s)));
+        Byline = string.Join(" · ", new[] { item.Author, item.SourceName, ModItem.Version(entry?.Version ?? installed!.Version), entry?.Listing.Size > 0 ? Size(entry.Listing.Size) : null, entry?.Listing.Updated?.LocalDateTime.ToString("d") }.Where(s => !string.IsNullOrEmpty(s)));
         Description = entry?.Description ?? (entry == null ? "None of this game's sources has this mod anymore, so it can't be updated." : "");
         Banners = entry?.Warnings.Select(w => new Banner(w)).ToList() ?? [];
-        PageText = entry?.Listing.Page == null ? "" : entry.Source.Type == ModSourceConfig.Thunderstore ? "View on Thunderstore" : "View on GitHub";
+        PageText = entry?.Listing.Page == null ? "" : entry.Source.Type == ModSourceConfig.Thunderstore ? "View on Thunderstore  ›" : "View on GitHub  ›";
 
         ModInstallPlan plan = entry == null ? new([], []) : mods.Catalog.Plan([entry], mods.Installed);
         Needs = (entry?.Dependencies ?? []).Select(id =>
@@ -100,6 +100,5 @@ public class ModDetailsViewModel : BindableObject
         public string Text => Warning.Text;
         public Color TextColor => Color.FromArgb(Warning.Level switch { "block" => "#ffa8a8", "info" => "#dbf4dd", _ => "#ffc078" });
         public Color Background => Color.FromArgb(Warning.Level switch { "block" => "#3a2322", "info" => "#272e25", _ => "#372a1c" });
-        public Color Stroke => Color.FromArgb(Warning.Level switch { "block" => "#804040", "info" => "#4a5647", _ => "#7f5a30" });
     }
 }

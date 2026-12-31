@@ -26,6 +26,19 @@ public static class MauiProgram
             handler.PlatformView.Padding = new Microsoft.UI.Xaml.Thickness(0);
         });
         SharpImages.Enable();
+
+        // The same background as the tabs and pages below it
+        Microsoft.Maui.Handlers.WindowHandler.Mapper.AppendToMapping("TitleBarColor", (handler, _) =>
+        {
+            if (handler.VirtualView is Window window)
+                window.TitleBar ??= new TitleBar { BackgroundColor = Color.FromArgb("#161613"), ForegroundColor = Color.FromArgb("#a4b0a2"), HeightRequest = 32 };
+        });
+#endif
+
+#if ANDROID
+        // Text boxes are drawn by the Border around them
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("NoUnderline", (handler, _) =>
+            handler.PlatformView.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent));
 #endif
 
         // Tabs are declared in AppShell.xaml; the patching console is pushed directly by PatchCoordinator.
