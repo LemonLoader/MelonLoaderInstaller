@@ -136,6 +136,7 @@ jobs:
           if (-not (Test-Path out/windows/Resources/platform-tools/adb.exe)) { throw "Windows resources were not copied into the publish output" }
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path out/windows/* -DestinationPath dist/MelonLoaderInstaller-Windows.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: MelonLoaderInstaller-Windows
