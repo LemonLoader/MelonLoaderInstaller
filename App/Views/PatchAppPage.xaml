@@ -247,6 +247,30 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <Border AutomationId="SkipSigningOption"
+                            Style="{StaticResource Card}">
+                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12">
+                            <VerticalStackLayout VerticalOptions="Center">
+                                <VerticalStackLayout.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding ToggleSkipSigningCommand}" />
+                                </VerticalStackLayout.GestureRecognizers>
+                                <Label Text="Skip APK signing"
+                                       TextColor="{StaticResource Light}"
+                                       FontSize="14" />
+                                <Label Text="Align modified APKs without signing and update in place (requires CorePatch / disabled signature verification)."
+                                       TextColor="{StaticResource ExtraLight}"
+                                       FontSize="12"
+                                       LineBreakMode="WordWrap" />
+                            </VerticalStackLayout>
+                            <Switch Grid.Column="1"
+                                    AutomationId="SkipSigningSwitch"
+                                    IsToggled="{Binding SkipSigning}"
+                                    OnColor="{StaticResource Light}"
+                                    ThumbColor="{StaticResource ExtraLight}"
+                                    VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+
                     <Label AutomationId="ResetOptions"
                            Text="Reset to defaults"
                            IsVisible="{Binding HasCustomOptions}"
