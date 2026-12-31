@@ -50,6 +50,11 @@ internal class AlignSign : SyncPatchStep
         try
         {
             APKAligner.AlignApk(apk);
+            if (patcher.Info.OriginalSigningBlocks.TryGetValue(apk, out byte[]? signingBlock))
+            {
+                patcher.Logger.Info($"Restoring original signing block [ {Path.GetFileName(apk)} ] ({signingBlock.Length} bytes)");
+                ApkSignature.InjectRawSigningBlock(apk, signingBlock);
+            }
             return true;
         }
         catch (Exception ex)
