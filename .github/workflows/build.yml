@@ -100,9 +100,51 @@ jobs:
           path: dist/MelonLoaderInstaller.apk
           if-no-files-found: error
 
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-windows-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-windows-
+
+      # Restore covers every target framework of the app, so the Android workload is needed here too
+      - name: Install MAUI workloads
+        run: dotnet workload install maui-windows maui-android
+
+      - name: Publish
+        shell: pwsh
+        env:
+          DISPLAY_VERSION: ${{ needs.version.outputs.display }}
+        run: |
+          # Single-file, self-contained settings come from the csproj
+          $publishArgs = @(
+            '-f', 'net10.0-windows10.0.19041.0', '-c', 'Release', '-o', 'out/windows',
+            "-p:ApplicationVersion=${{ needs.version.outputs.code }}"
+          )
+          if ($env:DISPLAY_VERSION) { $publishArgs += "-p:ApplicationDisplayVersion=$env:DISPLAY_VERSION" }
+          dotnet publish $env:PROJECT @publishArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path out/windows/Resources/platform-tools/adb.exe)) { throw "Windows resources were not copied into the publish output" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path out/windows/* -DestinationPath dist/MelonLoaderInstaller-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MelonLoaderInstaller-Windows
+          path: dist/MelonLoaderInstaller-Windows.zip
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android]
+    needs: [android, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -116,5 +158,6 @@ jobs:
         with:
           files: |
             dist/MelonLoaderInstaller.apk
+            dist/MelonLoaderInstaller-Windows.zip
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
