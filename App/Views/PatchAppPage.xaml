@@ -257,7 +257,7 @@
                                 <Label Text="Skip APK signing"
                                        TextColor="{StaticResource Light}"
                                        FontSize="14" />
-                                <Label Text="Align modified APKs without signing and update in place (requires CorePatch / disabled signature verification)."
+                                <Label Text="Keeps the game's original signature and its data. Only works on rooted devices with signature checks turned off (e.g. CorePatch). An app store may update the game, which removes the patch."
                                        TextColor="{StaticResource ExtraLight}"
                                        FontSize="12"
                                        LineBreakMode="WordWrap" />

@@ -87,8 +87,8 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
             Info.CreateDirectories();
             CopyInputApks();
 
-            if (Args.SkipSigning)
-                CaptureOriginalSigningBlocks();
+            if (Args.SkipSigning && !CaptureOriginalSigningBlocks())
+                return false;
 
             for (int i = 0; i < steps.Length; i++)
             {
@@ -124,7 +124,7 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
         return true;
     }
 
-    private void CaptureOriginalSigningBlocks()
+    private bool CaptureOriginalSigningBlocks()
     {
         List<string> targets = [Info.OutputBaseApkPath];
         if (Args.IsSplit && Info.OutputLibApkPath != null)
@@ -146,9 +146,12 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
             }
             catch (Exception ex)
             {
-                Logger.Warning($"Could not read original APK Signing Block from [ {Path.GetFileName(apk)} ]: {ex.Message}");
+                Logger.Error($"Couldn't read the original signature of [ {Path.GetFileName(apk)} ], so it can't be kept", ex);
+                return false;
             }
         }
+
+        return true;
     }
 
     private void CopyInputApks()

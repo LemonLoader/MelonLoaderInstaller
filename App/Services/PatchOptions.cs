@@ -10,7 +10,7 @@ namespace MelonLoader.Installer.App.Services;
 /// <param name="MelonDataFile">A local melon_data zip; takes precedence over <paramref name="MelonBuild"/>.</param>
 /// <param name="UnityDependenciesFile">A local zip or libunity.so; null downloads them for the game's Unity version.</param>
 /// <param name="Permissions">Ids of <see cref="GamePermissions.Optional"/> to add; null means the defaults.</param>
-/// <param name="SkipSigning">When true, skips APK signing and installs in place (for CorePatch / disabled signature verification).</param>
+/// <param name="SkipSigning">Keep the original signature and install in place. Only installs on devices with signature checks turned off (e.g. CorePatch).</param>
 public sealed record PatchOptions(MelonDataBuild? MelonBuild = null, string? MelonDataFile = null, string? UnityDependenciesFile = null,
     IReadOnlySet<string>? Permissions = null, bool SkipSigning = false)
 {
@@ -39,5 +39,5 @@ public sealed record PatchOptions(MelonDataBuild? MelonBuild = null, string? Mel
         UnityDependenciesFile != null ? $"Local file: {Path.GetFileName(UnityDependenciesFile)}" : "Automatic";
 
     public string SigningDescription =>
-        SkipSigning ? "Skipped (align only, CorePatch)" : "Automatic";
+        SkipSigning ? "Original signature kept" : "Automatic";
 }

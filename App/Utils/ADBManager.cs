@@ -382,6 +382,21 @@ internal static class ADBManager
     }
 
     /// <summary>
+    /// Whether an installed app is signed with these certificates. The device only tells a 32-bit hash of each, so this
+    /// is a hint: Android checks the certificates itself when installing.
+    /// </summary>
+    public static async Task<bool> IsSignedWith(string packageName, IReadOnlyList<byte[]> certificates)
+    {
+        // signatures=PackageSignatures{5aae4cd version:3, signatures:[655f59b1], past signatures:[]}
+        string output = await RunShell($"dumpsys package {packageName} | grep -m1 'signatures=PackageSignatures'", throwOnError: false);
+        Match match = Regex.Match(output, @", signatures:\[([0-9a-f, ]+)\]");
+        return match.Success && match.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).All(certificates.Select(JavaHash).Contains);
+
+        // java.util.Arrays.hashCode, in hex
+        static string JavaHash(byte[] data) => data.Aggregate(1, (hash, b) => unchecked(31 * hash + (sbyte)b)).ToString("x");
+    }
+
+    /// <summary>
     /// Runs a shell command on the device and throws if it exits non-zero.
     /// </summary>
     private static async Task<string> RunShell(string command, IPatchLogger? logger = null, bool throwOnError = true)
