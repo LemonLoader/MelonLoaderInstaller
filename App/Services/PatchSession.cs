@@ -60,9 +60,18 @@ public sealed class PatchSession
 
     public async Task<PatchOutcome> PatchAsync(PatchOptions options, CancellationToken cancellationToken = default)
     {
-        LoadSigningKey();
-        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
-            CheckUpdateInPlace(_data.APKPaths.First());
+        if (options.SkipSigning)
+        {
+            // With signature verification disabled (e.g. CorePatch), update in place so the game isn't uninstalled and keeps its data/OBBs.
+            _updateInPlace = _data.Source != UnityApplicationFinder.Source.File;
+            _logger.Info("Skip signing enabled: original signature is not replaced, installing in place");
+        }
+        else
+        {
+            LoadSigningKey();
+            if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+                CheckUpdateInPlace(_data.APKPaths.First());
+        }
 
         // Checked before any work, so restarting doesn't throw away a download or a half-finished patch
         if (!_updateInPlace && _data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
@@ -86,6 +95,7 @@ public sealed class PatchSession
         _logger.Info($"MelonLoader: {options.MelonDataDescription}");
         _logger.Info($"Unity dependencies: {options.UnityDependenciesDescription}");
         _logger.Info($"Game permissions: {options.PermissionsDescription}");
+        _logger.Info($"APK signing: {options.SigningDescription}");
 
         if (options.UnityDependenciesFile != null)
             CopyInput(options.UnityDependenciesFile, _unityDepsPath, "Unity dependencies");
@@ -107,7 +117,8 @@ public sealed class PatchSession
                 await ADBManager.PullFileToPath(apk, LocalApkPath(apk), cancellationToken);
             }
 
-            CheckUpdateInPlace(LocalApkPath(_data.APKPaths.First()));
+            if (!options.SkipSigning)
+                CheckUpdateInPlace(LocalApkPath(_data.APKPaths.First()));
         }
 
         Phase("Detecting Unity version");
@@ -122,7 +133,7 @@ public sealed class PatchSession
             await BackupAppData();
 
         Phase("Patching");
-        bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, cancellationToken);
+        bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, options.SkipSigning, cancellationToken);
         TryDeleteFile(_melonDataPath);
         TryDeleteFile(_unityDepsPath);
         if (!patched)
@@ -349,7 +360,7 @@ public sealed class PatchSession
         }
     }
 
-    private async Task<bool> RunPatcher(UnityVersion unityVersion, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
+    private async Task<bool> RunPatcher(UnityVersion unityVersion, IReadOnlySet<string> permissions, bool skipSigning, CancellationToken cancellationToken)
     {
         string targetApkPath;
         string libraryApkPath;
@@ -376,7 +387,8 @@ public sealed class PatchSession
             unityVersion, _data.PackageName, _data.APKPaths.Length > 1)
         {
             Permissions = permissions,
-            SigningKeyPem = _storedKey?.Pem,
+            SigningKeyPem = skipSigning ? null : _storedKey?.Pem,
+            SkipSigning = skipSigning,
         };
 
         Patcher patcher = new(arguments, _logger);

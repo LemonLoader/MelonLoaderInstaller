@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace MelonLoader.Installer.Core;
 
@@ -33,6 +33,12 @@ public class PatchArguments
     /// installed patched copy was signed with lets the new APK install over it as an update.
     /// </summary>
     public string? SigningKeyPem { get; init; }
+
+    /// <summary>
+    /// When true, skips generating a signing key and signing the patched APKs (still zip-aligns modified APKs).
+    /// Intended for devices with signature verification disabled (e.g. CorePatch) or external signing.
+    /// </summary>
+    public bool SkipSigning { get; init; }
 
     public PatchArguments(string targetApkPath, string libraryApkPath, string[] extraSplitApkPaths, string outputApkDirectory, string tempDirectory, string melonDataPath, string unityDependenciesPath, AssetRipper.Primitives.UnityVersion? unityVersion, string packageName, bool isSplit)
     {
