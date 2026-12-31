@@ -16,6 +16,7 @@ public enum AppIcon
     Back = 0xE72B,
     Delete = 0xE74D,
     OpenFile = 0xE8E5,
+    Sort = 0xE8CB,
 }
 
 [ContentProperty(nameof(Glyph))]

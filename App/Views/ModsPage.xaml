@@ -66,7 +66,7 @@
 
         <Grid Grid.Row="2"
               IsVisible="{Binding ShowsBrowse}"
-              ColumnDefinitions="*, Auto"
+              ColumnDefinitions="*, Auto, Auto"
               ColumnSpacing="4"
               Padding="20,0,14,10">
             <Border Style="{StaticResource Field}"
@@ -78,6 +78,13 @@
                        Text="{Binding Search}" />
             </Border>
             <Button Grid.Column="1"
+                    Text="{utils:Icon Sort, Size=16, Color={StaticResource Muted}}"
+                    AutomationId="ModSortButton"
+                    ToolTipProperties.Text="{Binding SortText}"
+                    SemanticProperties.Description="{Binding SortText}"
+                    Style="{StaticResource IconButton}"
+                    Command="{Binding SortCommand}" />
+            <Button Grid.Column="2"
                     Text="{utils:Icon OpenFile, Size=16, Color={StaticResource Muted}}"
                     ToolTipProperties.Text="Install a .zip or .dll"
                     SemanticProperties.Description="Install a .zip or .dll"

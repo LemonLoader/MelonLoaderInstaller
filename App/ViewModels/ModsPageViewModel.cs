@@ -5,12 +5,22 @@ namespace MelonLoader.Installer.App.ViewModels;
 
 public class ModsPageViewModel : BindableObject
 {
+    private const string SortKey = "mod_sort";
+    private static readonly (ModSort Sort, string Name)[] _sorts =
+    [
+        (ModSort.Downloads, "Most downloads"),
+        (ModSort.Updated, "Recently updated"),
+        (ModSort.Name, "Name"),
+        (ModSort.Author, "Author"),
+    ];
+
     private CancellationTokenSource? _loading;
     private object? _loadedFor;
     private bool _isLoading;
     private bool _showsInstalled;
     private string _search = "";
     private string? _sourceId;
+    private ModSort _sort = Enum.TryParse(Preferences.Default.Get(SortKey, ""), out ModSort sort) ? sort : ModSort.Downloads;
     private IDispatcherTimer? _searchTimer;
 
     public ModJob Job => ModManager.Job;
@@ -20,6 +30,7 @@ public class ModsPageViewModel : BindableObject
     public ICommand ShowBrowseCommand { get; }
     public ICommand ShowInstalledCommand { get; }
     public ICommand SourcesCommand { get; }
+    public ICommand SortCommand { get; }
     public ICommand UpdateAllCommand { get; }
     public ICommand InstallFileCommand { get; }
     public ICommand MessageCommand { get; }
@@ -45,6 +56,7 @@ public class ModsPageViewModel : BindableObject
     public IReadOnlyList<ModItem> Items { get; private set; } = [];
     public IReadOnlyList<SourceChip> Chips { get; private set; } = [];
     public bool HasChips => ShowsBrowse && Chips.Count > 2;
+    public string SortText => $"Sort by: {_sorts.First(s => s.Sort == _sort).Name}";
     public string UpdatesText { get; private set; } = "";
     public bool HasUpdates { get; private set; }
 
@@ -94,6 +106,7 @@ public class ModsPageViewModel : BindableObject
         ShowBrowseCommand = new Command(() => Show(false));
         ShowInstalledCommand = new Command(() => Show(true));
         SourcesCommand = new Command(async () => await OpenSources());
+        SortCommand = new Command(async () => await ChooseSort());
         UpdateAllCommand = new Command(async () =>
         {
             if (Mods is GameMods mods)
@@ -105,6 +118,7 @@ public class ModsPageViewModel : BindableObject
 
 #if DEBUG
         DebugHooks.ShowMods = (installed, search) => { Show(installed); Search = search; };
+        DebugHooks.SortMods = SortBy;
 #endif
     }
 
@@ -195,6 +209,20 @@ public class ModsPageViewModel : BindableObject
             await Shell.Current.Navigation.PushAsync(new Views.ModSourcesPage());
     }
 
+    private async Task ChooseSort()
+    {
+        int choice = await PopupHelper.Choose("Sort by", [.. _sorts.Select(s => s.Sort == _sort ? $"{s.Name} ✓" : s.Name)]);
+        if (choice >= 0)
+            SortBy(_sorts[choice].Sort);
+    }
+
+    private void SortBy(ModSort sort)
+    {
+        _sort = sort;
+        Preferences.Default.Set(SortKey, _sort.ToString());
+        Update();
+    }
+
     private static async Task InstallFile()
     {
         // Android often doesn't know the type of a .dll, so anything can be picked there
@@ -254,7 +282,7 @@ public class ModsPageViewModel : BindableObject
     private List<ModItem> BrowseItems(GameMods mods)
     {
         string[] words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        List<ModEntry> found = mods.Catalog.Mods
+        List<ModEntry> found = ModCatalog.Sort(mods.Catalog.Mods, _sort)
             .Where(m => _sourceId == null || m.Source.Id == _sourceId)
             .Where(m => words.All(w => $"{m.Name} {m.Author} {m.Description}".Contains(w, StringComparison.CurrentCultureIgnoreCase)))
             // A match in the name is more likely what was meant
@@ -285,7 +313,7 @@ public class ModsPageViewModel : BindableObject
         foreach (string property in new[]
         {
             nameof(App), nameof(IsReady), nameof(Subtitle), nameof(InstalledTab), nameof(ShowsBrowse), nameof(ShowsInstalled),
-            nameof(BrowseColor), nameof(BrowseTextColor), nameof(InstalledColor), nameof(InstalledTextColor), nameof(Items), nameof(Chips), nameof(HasChips),
+            nameof(BrowseColor), nameof(BrowseTextColor), nameof(InstalledColor), nameof(InstalledTextColor), nameof(Items), nameof(Chips), nameof(HasChips), nameof(SortText),
             nameof(UpdatesText), nameof(HasUpdates), nameof(Notice), nameof(HasNotice), nameof(MessageTitle), nameof(MessageText),
             nameof(MessageButton), nameof(HasMessage), nameof(HasMessageButton),
         })

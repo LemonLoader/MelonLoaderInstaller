@@ -50,6 +50,14 @@ public sealed class ModEntry
     public ModWarning? Blocker => Warnings.FirstOrDefault(w => w.Level == ModWarning.Block);
 }
 
+public enum ModSort
+{
+    Downloads,
+    Updated,
+    Name,
+    Author,
+}
+
 /// <param name="Mods">What to install, dependencies first. Mods that are installed and up to date aren't included.</param>
 /// <param name="Missing">Dependencies no source has.</param>
 public sealed record ModInstallPlan(IReadOnlyList<ModEntry> Mods, IReadOnlyList<string> Missing);
@@ -119,11 +127,23 @@ public sealed class ModCatalog
             }
         }
 
-        Mods = _byId.Values.Where(m => !m.Hidden)
-            .OrderByDescending(m => m.Featured)
-            .ThenByDescending(m => m.Listing.Downloads)
-            .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        Mods = Sort(_byId.Values.Where(m => !m.Hidden), ModSort.Downloads).ToList();
+    }
+
+    /// <summary>
+    /// Orders mods for a list. Featured ones always come first.
+    /// </summary>
+    public static IEnumerable<ModEntry> Sort(IEnumerable<ModEntry> mods, ModSort sort)
+    {
+        IOrderedEnumerable<ModEntry> featured = mods.OrderByDescending(m => m.Featured);
+        IOrderedEnumerable<ModEntry> sorted = sort switch
+        {
+            ModSort.Updated => featured.ThenByDescending(m => m.Listing.Updated), // unknown dates go last
+            ModSort.Name => featured,
+            ModSort.Author => featured.ThenBy(m => m.Author, StringComparer.OrdinalIgnoreCase),
+            _ => featured.ThenByDescending(m => m.Listing.Downloads),
+        };
+        return sorted.ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

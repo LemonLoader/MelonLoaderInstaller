@@ -28,6 +28,7 @@ public static class DebugCommands
           device <serial>       (Windows) select an ADB device
           refresh               rescan apps
           mods [installed] [search]   list the selected game's mods (needs the Mods tab opened once)
+          modsort <downloads|updated|name|author>   change the order of the mods
           modinstall <id> | modremove <id> | modopen <id>
           modupdate             update all mods
           modsource <owner/repo>|thunderstore <community>   add a source to the selected game
@@ -300,6 +301,11 @@ public static class DebugCommands
                 Reply($"mod indexes: {string.Join(", ", ModManager.Indexes)} {indexProblem}");
                 break;
 
+            case "modsort":
+                DebugHooks.SortMods?.Invoke(Enum.Parse<Core.Mods.ModSort>(arg, true));
+                Reply($"sorted by {arg}");
+                break;
+
             case "modfile":
                 if (ModManager.Current is { } receiver)
                     await ModManager.InstallFileAsync(receiver, arg);
@@ -425,6 +431,7 @@ public static class DebugHooks
     public static Action? ExpandOptions { get; set; }
     public static Action<bool, string>? ShowMods { get; set; }
     public static Action? RefreshPlugins { get; set; }
+    public static Action<Core.Mods.ModSort>? SortMods { get; set; }
     public static bool? AutoAnswer { get; set; }
 }
 #endif
