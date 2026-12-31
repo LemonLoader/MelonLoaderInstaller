@@ -27,6 +27,16 @@ public static class DebugCommands
           devices               (Windows) list ADB devices
           device <serial>       (Windows) select an ADB device
           refresh               rescan apps
+          mods [installed] [search]   list the selected game's mods (needs the Mods tab opened once)
+          modsort <downloads|updated|name|author>   change the order of the mods
+          modplugin <owner/repo>   add a plugin the mod index recommends for the selected game
+          modinstall <id> | modremove <id> | modopen <id>
+          modupdate             update all mods
+          modsource <owner/repo>|thunderstore <community>   add a source to the selected game
+          modsources            open the sources page
+          modindex add|remove <url|folder> | default on|off   change the mod indexes
+          modfile <path>        install a mod from a .zip or .dll
+          modfake <folder> [package] [unpatched]   select a made-up game whose mods are in a local folder
           expand                open the Patcher page's advanced options and permission list
           probe <dir>           check whether the app can list/read/write a directory (storage access testing)
         """;
@@ -73,7 +83,8 @@ public static class DebugCommands
             }
             else if (key == "melon")
             {
-                if (value == "latest")
+                options = options with { LatestRelease = value == "latest" };
+                if (value is "latest" or "default")
                     options = options with { MelonBuild = null, MelonDataFile = null };
                 else if (File.Exists(value))
                     options = options with { MelonBuild = null, MelonDataFile = value };
@@ -152,6 +163,7 @@ public static class DebugCommands
                 {
                     "permissions" => nameof(PermissionSetupPage),
                     "patcher" or "patch" => nameof(PatchAppPage),
+                    "mods" => nameof(ModsPage),
                     "devices" or "adb" => nameof(SelectADBDevicePage),
                     _ => nameof(MainPage),
                 };
@@ -222,6 +234,107 @@ public static class DebugCommands
             case "unplugin":
                 Reply(Plugin.RemovePlugin(arg) ? $"removed {arg}" : $"no plugin named {arg}");
                 DebugHooks.RefreshPlugins?.Invoke();
+                break;
+
+            case "mods":
+                bool installedOnly = arg.StartsWith("installed", StringComparison.Ordinal);
+                DebugHooks.ShowMods?.Invoke(installedOnly, installedOnly ? "" : arg);
+                if (ModManager.Current is not GameMods list)
+                {
+                    Reply("no mods loaded");
+                    break;
+                }
+                Reply($"{list.App.PackageName} v{list.GameVersion} at {list.Location}: {list.Catalog.Mods.Count} mods, index={list.InIndex} {list.InstalledProblem}");
+                foreach (var source in list.Sources)
+                    Reply($"source {source.Config.Id}: {source.State} {source.Contents.Mods.Count} {source.Problem}");
+                foreach (var mod in list.Installed.Mods)
+                    Reply($"installed {mod.Id} {mod.Version} ({mod.Files.Count} files){(list.Catalog.FindUpdate(mod) is { } u ? $" -> {u.Version}" : "")}");
+                foreach (string manual in list.ManualFiles)
+                    Reply($"manual {manual}");
+                break;
+
+            case "modinstall":
+                if (ModManager.Current?.Catalog.Find(arg) is not { } wanted)
+                {
+                    Reply($"no mod {arg}");
+                    break;
+                }
+                await ModManager.InstallAsync(ModManager.Current, [wanted]);
+                Reply($"modinstall: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modupdate":
+                if (ModManager.Current is { } outdated)
+                    await ModManager.InstallAsync(outdated, outdated.Updates);
+                Reply($"modupdate: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modremove":
+                if (ModManager.Current?.FindInstalled(arg) is not { } unwanted)
+                {
+                    Reply($"{arg} isn't installed");
+                    break;
+                }
+                await ModManager.RemoveAsync(ModManager.Current, unwanted);
+                Reply($"modremove: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modopen":
+                await Shell.Current.Navigation.PushAsync(new ModDetailsPage(arg));
+                break;
+
+            case "modsources":
+                await Shell.Current.Navigation.PushAsync(new ModSourcesPage());
+                break;
+
+            case "modsource":
+                if (ModManager.Current is not GameMods target)
+                {
+                    Reply("no mods loaded");
+                    break;
+                }
+                string? problem = await ModManager.AddUserSourceAsync(target, arg.StartsWith("thunderstore ", StringComparison.Ordinal)
+                    ? new() { Type = "thunderstore", Community = arg[13..] }
+                    : new() { Type = "github", Repo = arg });
+                await ModManager.LoadAsync(target.App, false, CancellationToken.None);
+                Reply($"modsource: {problem ?? "added"}");
+                break;
+
+            case "modindex":
+                string[] change = arg.Split(' ', 2);
+                string? indexProblem = null;
+                if (change[0] == "add")
+                    indexProblem = await ModManager.AddIndexAsync(change[^1]);
+                else if (change[0] == "remove")
+                    ModManager.RemoveIndex(change[^1]);
+                else if (change[0] == "default")
+                    ModManager.UsesDefaultIndex = change[^1] == "on";
+                Reply($"mod indexes: {string.Join(", ", ModManager.Indexes)} {indexProblem}");
+                break;
+
+            case "modsort":
+                DebugHooks.SortMods?.Invoke(Enum.Parse<Core.Mods.ModSort>(arg, true));
+                Reply($"sorted by {arg}");
+                break;
+
+            case "modplugin":
+                if (DebugHooks.AddRecommendedPlugin != null)
+                    await DebugHooks.AddRecommendedPlugin(arg);
+                Reply($"plugins: {string.Join(", ", Plugin.Loaded.Select(p => p.Name))}");
+                break;
+
+            case "modfile":
+                if (ModManager.Current is { } receiver)
+                    await ModManager.InstallFileAsync(receiver, arg);
+                Reply($"modfile: {ModManager.Job.Title} - {ModManager.Job.Detail}");
+                break;
+
+            case "modfake":
+                string[] fakeArgs = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                ModManager.DebugFolder = fakeArgs[0];
+                PatchAppPageViewModel.TrySelectApp(new("Test Game", fakeArgs.ElementAtOrDefault(1) ?? "com.StressLevelZero.BONELAB",
+                    fakeArgs.Contains("unpatched") ? UnityApplicationFinder.Status.Unpatched : UnityApplicationFinder.Status.Patched, UnityApplicationFinder.Source.ADB, [], null));
+                Shell.Current.GoToTabOnFirst(nameof(ModsPage));
                 break;
 
             case "expand":
@@ -309,7 +422,9 @@ public static class DebugCommands
 
     private static bool Select(string packageName)
     {
-        var data = UnityApplicationFinder.FromPackageName(packageName);
+        // The made-up game of modfake isn't in the list
+        var data = UnityApplicationFinder.FromPackageName(packageName)
+            ?? (PatchAppPageViewModel.CurrentAppData.PackageName == packageName ? PatchAppPageViewModel.CurrentAppData : null);
         if (data == null || !PatchAppPageViewModel.TrySelectApp(data))
             return false;
 
@@ -333,7 +448,10 @@ public static class DebugHooks
 {
     public static Action? RefreshApps { get; set; }
     public static Action? ExpandOptions { get; set; }
+    public static Action<bool, string>? ShowMods { get; set; }
     public static Action? RefreshPlugins { get; set; }
+    public static Action<Core.Mods.ModSort>? SortMods { get; set; }
+    public static Func<string, Task>? AddRecommendedPlugin { get; set; }
     public static bool? AutoAnswer { get; set; }
 }
 #endif

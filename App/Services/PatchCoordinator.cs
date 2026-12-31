@@ -18,12 +18,12 @@ public static class PatchCoordinator
     public static event Action<PatchOutcome>? SessionCompleted;
 
     public static Task PatchAsync(UnityApplicationFinder.Data data, PatchOptions options) =>
-        RunAsync("Patching", "patch", data, (session, token) => session.PatchAsync(options, token));
+        RunAsync("Patching", "patch", data, UnityApplicationFinder.Status.Patched, (session, token) => session.PatchAsync(options, token));
 
     public static Task RestoreAsync(UnityApplicationFinder.Data data) =>
-        RunAsync("Restoring", "restore", data, (session, token) => session.RestoreAsync(token));
+        RunAsync("Restoring", "restore", data, UnityApplicationFinder.Status.Unpatched, (session, token) => session.RestoreAsync(token));
 
-    private static async Task RunAsync(string title, string operation, UnityApplicationFinder.Data data, Func<PatchSession, CancellationToken, Task<PatchOutcome>> work)
+    private static async Task RunAsync(string title, string operation, UnityApplicationFinder.Data data, UnityApplicationFinder.Status newStatus, Func<PatchSession, CancellationToken, Task<PatchOutcome>> work)
     {
         if (LeftoverObbRecovery.IsRunning)
         {
@@ -86,7 +86,12 @@ public static class PatchCoordinator
             IsBusy = false;
         }
 
-        console.Complete(outcome);
+        // The selected app is kept while the app list reloads
+        bool installed = outcome.Success && data.Source is UnityApplicationFinder.Source.PackageManager or UnityApplicationFinder.Source.ADB;
+        if (installed)
+            data.Status = newStatus;
+
+        console.Complete(outcome, offerMods: installed && data.IsPatched);
         SessionCompleted?.Invoke(outcome);
         // Not awaited: the session is over, and callers (including debug automation) shouldn't wait on a dialog.
         _ = PopupHelper.Alert(outcome.Message, outcome.Success ? "Success" : "Failure");

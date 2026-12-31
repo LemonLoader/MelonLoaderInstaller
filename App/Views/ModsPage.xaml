@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MelonLoader.Installer.App.Views.ModsPage"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             xmlns:viewmodels="clr-namespace:MelonLoader.Installer.App.ViewModels"
+             xmlns:views="clr-namespace:MelonLoader.Installer.App.Views"
+             xmlns:utils="clr-namespace:MelonLoader.Installer.App.Utils"
+             x:DataType="viewmodels:ModsPageViewModel">
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <toolkit:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto, Auto, Auto, Auto, Auto, Auto, *, Auto">
+        <Grid ColumnDefinitions="Auto, *, Auto, Auto"
+              ColumnSpacing="12"
+              Padding="20,20,20,12">
+            <Image Source="{Binding App.RawIconData, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                   Aspect="AspectFill"
+                   HeightRequest="44"
+                   WidthRequest="44" />
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                <Label Text="{Binding App.AppName}"
+                       AutomationId="ModsGame"
+                       Style="{StaticResource PageTitle}"
+                       FontSize="20"
+                       LineBreakMode="TailTruncation" />
+                <Label Text="{Binding Subtitle}"
+                       Style="{StaticResource Secondary}"
+                       LineBreakMode="TailTruncation" />
+            </VerticalStackLayout>
+            <Button Grid.Column="2"
+                    Text="Sources"
+                    IsVisible="{Binding IsReady}"
+                    AutomationId="ModSourcesButton"
+                    Style="{StaticResource SmallButton}"
+                    Command="{Binding SourcesCommand}" />
+            <Button Grid.Column="3"
+                    Text="{utils:Icon Refresh, Size=16, Color={StaticResource Muted}}"
+                    ToolTipProperties.Text="Refresh"
+                    Style="{StaticResource IconButton}"
+                    Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <Border Grid.Row="1"
+                IsVisible="{Binding IsReady}"
+                Style="{StaticResource Card}"
+                Padding="4">
+            <Grid ColumnDefinitions="*, *">
+                <Border BackgroundColor="{Binding BrowseColor}" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="0,8">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ShowBrowseCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Browse" TextColor="{Binding BrowseTextColor}" FontFamily="InterSemiBold" FontSize="13" HorizontalTextAlignment="Center" />
+                </Border>
+                <Border Grid.Column="1" BackgroundColor="{Binding InstalledColor}" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="0,8">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ShowInstalledCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label Text="{Binding InstalledTab}" TextColor="{Binding InstalledTextColor}" FontFamily="InterSemiBold" FontSize="13" HorizontalTextAlignment="Center" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2"
+              IsVisible="{Binding ShowsBrowse}"
+              ColumnDefinitions="*, Auto, Auto"
+              ColumnSpacing="4"
+              Padding="20,0,14,10">
+            <Border Style="{StaticResource Field}"
+                    Background="{StaticResource Primary}"
+                    StrokeShape="RoundRectangle 14">
+                <Entry AutomationId="ModSearch"
+                       Placeholder="Search mods"
+                       Style="{StaticResource FieldEntry}"
+                       Text="{Binding Search}" />
+            </Border>
+            <Button Grid.Column="1"
+                    Text="{utils:Icon Sort, Size=16, Color={StaticResource Muted}}"
+                    AutomationId="ModSortButton"
+                    ToolTipProperties.Text="{Binding SortText}"
+                    SemanticProperties.Description="{Binding SortText}"
+                    Style="{StaticResource IconButton}"
+                    Command="{Binding SortCommand}" />
+            <Button Grid.Column="2"
+                    Text="{utils:Icon OpenFile, Size=16, Color={StaticResource Muted}}"
+                    ToolTipProperties.Text="Install a .zip or .dll"
+                    SemanticProperties.Description="Install a .zip or .dll"
+                    Style="{StaticResource IconButton}"
+                    Command="{Binding InstallFileCommand}" />
+        </Grid>
+
+        <ScrollView Grid.Row="3"
+                    Orientation="Horizontal"
+                    HorizontalScrollBarVisibility="Never"
+                    IsVisible="{Binding HasChips}">
+            <HorizontalStackLayout Spacing="6"
+                                   Padding="20,0,20,6"
+                                   BindableLayout.ItemsSource="{Binding Chips}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ModsPageViewModel+SourceChip">
+                        <Border BackgroundColor="{Binding Background}" StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="14,6">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectCommand}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{Binding Name}" TextColor="{Binding TextColor}" FontFamily="InterSemiBold" FontSize="12" />
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </HorizontalStackLayout>
+        </ScrollView>
+
+        <Grid Grid.Row="4"
+              IsVisible="{Binding ShowsInstalled}"
+              ColumnDefinitions="*, Auto, Auto"
+              ColumnSpacing="8"
+              Padding="24,4,20,12">
+            <Label Text="{Binding UpdatesText}" TextColor="{StaticResource ExtraLight}" VerticalOptions="Center" />
+            <Button Grid.Column="1" Text="Install file" AutomationId="InstallFileButton" ToolTipProperties.Text="Install a .zip or .dll" Style="{StaticResource SmallButton}" Command="{Binding InstallFileCommand}" />
+            <Button Grid.Column="2" Text="Update all" IsVisible="{Binding HasUpdates}" AutomationId="UpdateAllButton" Style="{StaticResource SmallPrimaryButton}" Command="{Binding UpdateAllCommand}" />
+        </Grid>
+
+        <Label Grid.Row="5"
+               Text="{Binding Notice}"
+               IsVisible="{Binding HasNotice}"
+               TextColor="#ffc078"
+               FontSize="12"
+               LineBreakMode="WordWrap"
+               Padding="24,0,24,10" />
+
+        <RefreshView Grid.Row="6"
+                     Command="{Binding RefreshCommand}"
+                     IsRefreshing="{Binding IsLoading}"
+                     RefreshColor="{StaticResource Light}">
+            <CollectionView ItemsSource="{Binding Items}"
+                            AutomationId="ModList"
+                            SelectionMode="None">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ModItem">
+                        <VerticalStackLayout Padding="20,0,20,8">
+                            <Label Text="{Binding Section, Mode=OneTime}"
+                                   IsVisible="{Binding HasSection, Mode=OneTime}"
+                                   Style="{StaticResource SectionTitle}"
+                                   Padding="4,6,0,8" />
+                            <Border Style="{StaticResource Card}"
+                                    Margin="0"
+                                    Opacity="{Binding Opacity, Mode=OneTime}"
+                                    AutomationId="{Binding Id, Mode=OneTime}">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="14">
+                                    <views:ModTile WidthRequest="52" HeightRequest="52" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="3">
+                                        <!-- Separate labels, not spans: truncated spans crash MauiTextView on Android (#16) -->
+                                        <FlexLayout Direction="Row" AlignItems="Center" Margin="0,0,0,3">
+                                            <Label Text="{Binding Name, Mode=OneTime}"
+                                                   FlexLayout.Shrink="1"
+                                                   Style="{StaticResource ItemTitle}" />
+                                            <!-- Padding for the gaps: FlexLayout counts margins twice -->
+                                            <ContentView IsVisible="{Binding HasBadge, Mode=OneTime}"
+                                                         FlexLayout.Shrink="0"
+                                                         Padding="6,0,0,0">
+                                                <Border BackgroundColor="{StaticResource Raised}"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 6"
+                                                        Padding="6,1">
+                                                    <Label Text="{Binding Badge, Mode=OneTime}" TextColor="{StaticResource ExtraLight}" FontSize="10" />
+                                                </Border>
+                                            </ContentView>
+                                            <Label Text="⚠"
+                                                   IsVisible="{Binding HasWarning, Mode=OneTime}"
+                                                   FlexLayout.Shrink="0"
+                                                   TextColor="#ffa94d"
+                                                   Padding="6,0,0,0" />
+                                        </FlexLayout>
+                                        <Label Text="{Binding Detail, Mode=OneTime}"
+                                               Style="{StaticResource Secondary}"
+                                               LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding Description, Mode=OneTime}"
+                                               IsVisible="{Binding HasDescription, Mode=OneTime}"
+                                               Style="{StaticResource Secondary}"
+                                               TextColor="{StaticResource ExtraLight}"
+                                               LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="2"
+                                            Text="{Binding ActionText, Mode=OneTime}"
+                                            IsVisible="{Binding ShowsAction, Mode=OneTime}"
+                                            Style="{StaticResource SmallButton}"
+                                            BackgroundColor="{Binding ActionBackground, Mode=OneTime}"
+                                            TextColor="{Binding ActionTextColor, Mode=OneTime}"
+                                            Command="{Binding ActionCommand}" />
+                                    <Label Grid.Column="2"
+                                           Text="Installed"
+                                           IsVisible="{Binding ShowsInstalled, Mode=OneTime}"
+                                           Style="{StaticResource Secondary}"
+                                           VerticalOptions="Center" />
+                                    <Button Grid.Column="2"
+                                            Text="{utils:Icon Delete, Size=16, Color={StaticResource Muted}}"
+                                            IsVisible="{Binding ShowsRemove, Mode=OneTime}"
+                                            ToolTipProperties.Text="Remove"
+                                            Style="{StaticResource IconButton}"
+                                            Command="{Binding RemoveCommand}" />
+                                </Grid>
+                            </Border>
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+
+        <Border Grid.Row="6"
+                IsVisible="{Binding HasMessage}"
+                Style="{StaticResource Card}"
+                VerticalOptions="Start"
+                Padding="20">
+            <VerticalStackLayout Spacing="8">
+                <Label Text="{Binding MessageTitle}"
+                       AutomationId="ModsMessage"
+                       Style="{StaticResource ItemTitle}"
+                       LineBreakMode="WordWrap"
+                       HorizontalTextAlignment="Center" />
+                <Label Text="{Binding MessageText}"
+                       Style="{StaticResource Secondary}"
+                       FontSize="13"
+                       HorizontalTextAlignment="Center" />
+                <Button Text="{Binding MessageButton}"
+                        IsVisible="{Binding HasMessageButton}"
+                        Style="{StaticResource SmallButton}"
+                        Margin="0,6,0,0"
+                        HorizontalOptions="Center"
+                        Command="{Binding MessageCommand}" />
+            </VerticalStackLayout>
+        </Border>
+
+        <views:ModJobView Grid.Row="7" BindingContext="{Binding Job}" />
+    </Grid>
+</ContentPage>

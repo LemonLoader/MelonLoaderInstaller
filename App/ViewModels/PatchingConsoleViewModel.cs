@@ -50,6 +50,12 @@ public class PatchingConsoleViewModel : BindableObject
     public ICommand CopyLogCommand { get; }
     public ICommand ShareLogCommand { get; }
     public ICommand GoBackCommand { get; }
+    public ICommand GetModsCommand { get; }
+
+    private bool _offersMods;
+
+    /// <summary>Whether to show "Get mods", after a game was patched.</summary>
+    public bool OffersMods { get => _offersMods; private set { _offersMods = value; OnPropertyChanged(); } }
 
     public PatchingConsoleViewModel(string title)
     {
@@ -57,6 +63,11 @@ public class PatchingConsoleViewModel : BindableObject
         CopyLogCommand = new Command(async () => await CopyLog());
         ShareLogCommand = new Command(async () => await ShareLog());
         GoBackCommand = new Command(async () => await GoBack(), () => IsFinished);
+        GetModsCommand = new Command(async () =>
+        {
+            await GoBack();
+            Shell.Current.GoToTabOnFirst(nameof(Views.ModsPage));
+        });
     }
 
     public void Attach(SessionLogger logger)
@@ -68,7 +79,7 @@ public class PatchingConsoleViewModel : BindableObject
 
     public void SetPhase(string phase) => MainThread.BeginInvokeOnMainThread(() => Phase = phase);
 
-    public void Complete(PatchOutcome outcome)
+    public void Complete(PatchOutcome outcome, bool offerMods = false)
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
@@ -76,6 +87,7 @@ public class PatchingConsoleViewModel : BindableObject
             Title = outcome.Success ? "Done" : "Failed";
             Phase = outcome.Success ? outcome.Message : "Something went wrong. Share the log when asking for help.";
             TitleColor = outcome.Success ? Color.FromArgb("#9be58f") : Color.FromArgb("#ff7b72");
+            OffersMods = offerMods;
             ((Command)GoBackCommand).ChangeCanExecute();
         });
     }

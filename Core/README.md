@@ -138,3 +138,15 @@ Core covers patching. A browser front end additionally needs, outside this libra
 2. A download route around CORS for GitHub release assets.
 3. A UI. Running the patcher in a Web Worker keeps it from freezing the page, since steps such as repacking and
    signing are CPU-heavy.
+
+## Mods
+
+`Core/Mods` lists and installs mods for patched games:
+
+- `ModIndexClient` reads the [mod index](https://github.com/LemonLoader/ModIndex), which says where each game's mods come from.
+  Several indexes can be combined with `ModGame.Merge`.
+- `IModSource` is a place mods come from. Thunderstore and GitHub are built in; add others in `IModSource.Create`.
+- `ModCatalog` combines a game's sources with the index's extras (warnings, dependencies, replacements) and plans installs.
+- `ModPackage` describes a .zip or .dll the user has; `ModCatalog.FromFile` makes it installable like any other mod.
+- `ModInstaller` changes a game's `MelonLoader` folder through `IModStorage` and records what it installed in
+  `ModManager/installed.json` there.

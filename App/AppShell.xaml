@@ -6,11 +6,7 @@
        xmlns:local="clr-namespace:MelonLoader.Installer.App"
        xmlns:views="clr-namespace:MelonLoader.Installer.App.Views"
        Shell.FlyoutBehavior="Disabled"
-       Shell.NavBarIsVisible="False"
-       Shell.BackgroundColor="Transparent"
-       Shell.TabBarBackgroundColor="{StaticResource Primary}"
-       Shell.TabBarForegroundColor="{StaticResource Light}"
-       Shell.TabBarTitleColor="{StaticResource Light}">
+       Shell.NavBarIsVisible="False">
 
     <TabBar>
         <Tab x:Name="AppsTab"
@@ -36,6 +32,12 @@
              Icon="{utils:Icon Package}"
              Route="PatchAppPage">
             <ShellContent ContentTemplate="{DataTemplate views:PatchAppPage}" />
+        </Tab>
+        <Tab x:Name="ModsTab"
+             Title="Mods"
+             Icon="{utils:Icon Puzzle}"
+             Route="ModsPage">
+            <ShellContent ContentTemplate="{DataTemplate views:ModsPage}" />
         </Tab>
     </TabBar>
 </Shell>

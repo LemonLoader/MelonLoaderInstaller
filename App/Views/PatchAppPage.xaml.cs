@@ -10,6 +10,7 @@ public partial class PatchAppPage : ContentPage
     {
         InitializeComponent();
         BindingContext = new PatchAppPageViewModel();
+        this.WhenShown(OnShown);
     }
 
     // Tapping a permission's text toggles it too, not just the small checkbox
@@ -19,14 +20,14 @@ public partial class PatchAppPage : ContentPage
             choice.IsSelected = !choice.IsSelected;
     }
 
-    protected override async void OnNavigatedTo(NavigatedToEventArgs args)
+    private async Task OnShown()
     {
-        base.OnNavigatedTo(args);
-
         UnityApplicationFinder.Data data = PatchAppPageViewModel.CurrentAppData;
         AppDisplay.BindingContext = data;
         RestoreAPKButton.IsVisible = data.HasBackup;
-        ((PatchAppPageViewModel)BindingContext).RefreshPlugins();
+        PatchAppPageViewModel viewModel = (PatchAppPageViewModel)BindingContext;
+        viewModel.RefreshPlugins();
+        _ = viewModel.LoadPresetAsync();
 
         if (_lastWarnedPackage == data.PackageName || data.Source == UnityApplicationFinder.Source.None)
             return;

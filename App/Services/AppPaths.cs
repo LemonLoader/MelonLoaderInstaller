@@ -68,6 +68,24 @@ public static class AppPaths
     public static string BackupDirectoryFor(string packageName) => Path.Combine(BackupsDirectory, packageName);
 
     /// <summary>
+    /// Copies of the mod index and mod lists, used when they can't be reached.
+    /// </summary>
+    public static string ModCacheDirectory => Path.Combine(FileSystem.Current.CacheDirectory, "mod_index");
+
+    public static string ModTempDirectory => Path.Combine(FileSystem.Current.CacheDirectory, "mod_downloads");
+
+    /// <summary>
+    /// Plugins downloaded from the repositories in the mod index.
+    /// </summary>
+    public static string PluginCacheDirectory => Path.Combine(FileSystem.Current.CacheDirectory, "plugins");
+
+    /// <summary>
+    /// Mod sources the user added, one file per game.
+    /// </summary>
+    public static string UserModSourcesFor(string packageName) =>
+        Path.Combine(FileSystem.Current.AppDataDirectory, "mod_sources", string.Concat(packageName.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')) + ".json");
+
+    /// <summary>
     /// Cached copy of the remote package warnings, used when GitHub can't be reached.
     /// </summary>
     public static string PackageWarningsCache => Path.Combine(FileSystem.Current.AppDataDirectory, "package_warnings.json");

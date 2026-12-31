@@ -15,6 +15,29 @@ internal static class Extensions
         self.CurrentItem = tab;
     }
 
+    /// <summary>
+    /// Runs something whenever a tab's page is shown; it can run twice the first time. OnNavigatedTo isn't enough:
+    /// on Windows it isn't called when coming back to a tab.
+    /// </summary>
+    public static void WhenShown(this ContentPage self, Func<Task> action)
+    {
+        self.Loaded += async (_, _) => await action();
+        Shell.Current.Navigated += async (_, _) =>
+        {
+            if (Shell.Current.CurrentPage == self)
+                await action();
+        };
+    }
+
+    /// <summary>
+    /// Closes the pages opened on top of a tab's own.
+    /// </summary>
+    public static async Task CloseOpenedPages(this Shell self, string name)
+    {
+        if (self.Items.First().Items.FirstOrDefault(t => t.Route == name) is ShellSection { Stack.Count: > 1 } tab)
+            await tab.Navigation.PopToRootAsync(false);
+    }
+
     public static bool IsBad(this string self)
     {
         byte[] stringBytes = Encoding.UTF8.GetBytes(self);

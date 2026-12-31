@@ -92,7 +92,7 @@ public sealed class PatchSession
         _logger.Debug($"Working directory: [ {_tempPath} ]");
         PrepareDirectories();
 
-        _logger.Info($"MelonLoader: {options.MelonDataDescription}");
+        _logger.Info($"MelonLoader: {(options.UsesGameVersion ? "Default for this game" : options.MelonDataDescription)}");
         _logger.Info($"Unity dependencies: {options.UnityDependenciesDescription}");
         _logger.Info($"Game permissions: {options.PermissionsDescription}");
         _logger.Info($"APK signing: {options.SigningDescription}");
@@ -105,7 +105,7 @@ public sealed class PatchSession
         else
         {
             Phase("Downloading MelonLoader");
-            await DownloadMelonData(options.MelonBuild, cancellationToken);
+            await DownloadMelonData(await FindMelonBuild(options, cancellationToken), cancellationToken);
         }
 
         if (_data.Source == UnityApplicationFinder.Source.ADB)
@@ -340,6 +340,36 @@ public sealed class PatchSession
 
         _logger.Info($"Using local {what} [ {source} ]");
         File.Copy(source, destination, true);
+    }
+
+    /// <returns>The build to download, or null for the latest release.</returns>
+    private async Task<MelonDataBuild?> FindMelonBuild(PatchOptions options, CancellationToken cancellationToken)
+    {
+        if (!options.UsesGameVersion)
+            return options.MelonBuild;
+
+        GamePreset preset = await GamePresets.GetAsync(_data.PackageName);
+        if (preset.LemonVersion == null)
+        {
+            if (preset.Problem == null)
+                return null;
+
+            _logger.Warning($"Couldn't check the mod index for this game's MelonLoader version: {preset.Problem}");
+            if (!await PopupHelper.TwoAnswerQuestion("LemonLoader couldn't check whether this game needs a specific MelonLoader version. Patch it with the latest release?", "Couldn't Check Version", "Continue", "Stop"))
+                throw new PatchStepException("Stopped before patching. Nothing has been changed.");
+            return null;
+        }
+
+        string version = MelonDataCatalog.Describe(preset.LemonVersion);
+        _logger.Info($"MelonLoader version set for this game: {version}");
+        try
+        {
+            return await MelonDataCatalog.FindAsync(LemonDownloads.SharedClient, preset.LemonVersion, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new PatchStepException($"Couldn't get the MelonLoader version set for this game ({version}). {ex.Message} Try again, or pick another version under Advanced options.", ex);
+        }
     }
 
     private async Task DownloadMelonData(MelonDataBuild? build, CancellationToken cancellationToken)

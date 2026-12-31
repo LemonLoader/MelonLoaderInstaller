@@ -1,8 +1,33 @@
-﻿<maui:MauiWinUIApplication
+<maui:MauiWinUIApplication
     x:Class="MelonLoader.Installer.App.WinUI.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:maui="using:Microsoft.Maui"
     xmlns:local="using:MelonLoader.Installer.App.WinUI">
+    <maui:MauiWinUIApplication.Resources>
+        <ResourceDictionary>
+            <!-- One background for the title bar, tabs and pages -->
+            <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="#161613" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#161613" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#fff9bf" />
 
+            <!-- The keyboard focus box, white by default -->
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#6f7d6c" />
+            <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
+
+            <!-- Message boxes -->
+            <SolidColorBrush x:Key="ContentDialogBackground" Color="#161613" />
+            <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#272e25" />
+            <SolidColorBrush x:Key="ContentDialogSeparatorBorderBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#3b4538" />
+
+            <!-- Text boxes are drawn by the Border around them -->
+            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+        </ResourceDictionary>
+    </maui:MauiWinUIApplication.Resources>
 </maui:MauiWinUIApplication>

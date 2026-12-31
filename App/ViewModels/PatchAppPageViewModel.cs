@@ -1,5 +1,6 @@
 using MelonLoader.Installer.Core;
 using MelonLoader.Installer.Core.Inputs;
+using MelonLoader.Installer.Core.Mods;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 
@@ -23,6 +24,10 @@ public class PatchAppPageViewModel : BindableObject
             return false;
         }
 
+        // A mod's page would still be about the previous game
+        if (_currentAppData != data)
+            _ = Shell.Current.CloseOpenedPages(nameof(Views.ModsPage));
+
         _currentAppData = data;
         return true;
     }
@@ -39,6 +44,9 @@ public class PatchAppPageViewModel : BindableObject
     private bool _advancedExpanded;
     private bool _permissionsExpanded;
     private bool _syncingPermissions;
+    private bool _addingPlugin;
+    private GamePreset _preset = GamePreset.None;
+    private string _presetPackage = "";
 
     /// <summary>
     /// One checkbox per optional game permission.
@@ -49,6 +57,12 @@ public class PatchAppPageViewModel : BindableObject
     /// Plugins (custom patches) the next patch will run.
     /// </summary>
     public ObservableCollection<PluginItem> Plugins { get; } = [];
+
+    /// <summary>
+    /// Plugins the mod index recommends for this game that aren't added yet.
+    /// </summary>
+    public ObservableCollection<PresetPluginItem> PresetPlugins { get; } = [];
+    public bool HasPresetPlugins => PresetPlugins.Count > 0;
     public string PluginsText => Plugin.Loaded.Count == 0 ? "None added" : $"{Plugin.Loaded.Count} added";
 
     public ICommand PatchTappedCommand { get; }
@@ -101,9 +115,10 @@ public class PatchAppPageViewModel : BindableObject
         }
     }
 
-    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(HasCustomOptions ? " (customized)" : "")}";
+    public string AdvancedHeader => $"{(AdvancedExpanded ? "▾" : "▸")} Advanced options{(HasCustomOptions ? " (customized)" : "")}{(HasPresetPlugins ? $" · {PresetPlugins.Count} recommended {(PresetPlugins.Count == 1 ? "patch" : "patches")}" : "")}";
     public string PatchButtonText => HasCustomOptions ? "Patch (custom options)" : "Patch";
-    public string MelonDataText => Options.MelonDataDescription;
+    public string MelonDataText => Options.UsesGameVersion && GameVersion != null ? $"{GameVersion} (set for this game)" : Options.MelonDataDescription;
+    private string? GameVersion => _preset.LemonVersion == null ? null : MelonDataCatalog.Describe(_preset.LemonVersion);
     public string UnityDependenciesText => Options.UnityDependenciesDescription;
     public bool HasCustomOptions => !Options.IsDefault || Plugin.Loaded.Count > 0;
 
@@ -120,6 +135,7 @@ public class PatchAppPageViewModel : BindableObject
         ToggleSkipSigningCommand = new Command(() => SkipSigning = !SkipSigning);
 #if DEBUG
         DebugHooks.RefreshPlugins = RefreshPlugins;
+        DebugHooks.AddRecommendedPlugin = repo => AddPresetPlugin(_preset.Plugins.First(p => p.Repo == repo));
         DebugHooks.ExpandOptions = () => MainThread.BeginInvokeOnMainThread(() => AdvancedExpanded = PermissionsExpanded = true);
 #endif
 
@@ -166,13 +182,75 @@ public class PatchAppPageViewModel : BindableObject
             })));
         }
 
+        PresetPlugins.Clear();
+        foreach (ModPluginConfig plugin in _preset.Plugins.Where(p => !GamePresets.IsAdded(p)))
+        {
+            string detail = plugin.Description == null ? plugin.Repo : $"{plugin.Description}\n{plugin.Repo}";
+            PresetPlugins.Add(new PresetPluginItem(plugin.DisplayName, detail, new Command(async () => await AddPresetPlugin(plugin))));
+        }
+
+        OnPropertyChanged(nameof(HasPresetPlugins));
         OnPropertyChanged(nameof(PluginsText));
         OnPropertyChanged(nameof(HasCustomOptions));
         OnPropertyChanged(nameof(AdvancedHeader));
         OnPropertyChanged(nameof(PatchButtonText));
     }
 
+    /// <summary>
+    /// Looks up what the mod index sets for the selected game; call when the page appears.
+    /// </summary>
+    public async Task LoadPresetAsync()
+    {
+        string package = CurrentAppData.Source == UnityApplicationFinder.Source.None ? "" : CurrentAppData.PackageName;
+        if (_presetPackage != package)
+        {
+            _presetPackage = package;
+            ShowPreset(GamePreset.None);
+        }
+
+        GamePreset preset = await GamePresets.GetAsync(package);
+        if (_presetPackage == package)
+            ShowPreset(preset);
+    }
+
+    private void ShowPreset(GamePreset preset)
+    {
+        _preset = preset;
+        OnPropertyChanged(nameof(MelonDataText));
+        RefreshPlugins();
+    }
+
+    private async Task AddPresetPlugin(ModPluginConfig plugin)
+    {
+        if (_addingPlugin)
+            return;
+        if (PatchCoordinator.IsBusy)
+        {
+            await PopupHelper.Toast("Already patching or restoring, you cannot work on multiple apps at once.");
+            return;
+        }
+
+        _addingPlugin = true;
+        try
+        {
+            if (!await PopupHelper.TwoAnswerQuestion($"This downloads the latest release of {plugin.Repo} from GitHub. Custom patches run code inside the installer, so only add ones you trust.", $"Add {plugin.DisplayName}?", "Add", "Cancel"))
+                return;
+            await GamePresets.AddPluginAsync(plugin);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Couldn't add the plugin from {plugin.Repo}", ex);
+            await PopupHelper.Alert(ex.Message, $"Couldn't add {plugin.DisplayName}");
+        }
+        finally
+        {
+            _addingPlugin = false;
+        }
+        RefreshPlugins();
+    }
+
     public record PluginItem(string Name, string Detail, ICommand RemoveCommand);
+    public record PresetPluginItem(string Name, string Detail, ICommand AddCommand);
 
     public class PermissionChoice(GamePermission permission) : BindableObject
     {
@@ -237,20 +315,23 @@ public class PatchAppPageViewModel : BindableObject
     {
         IReadOnlyList<MelonDataBuild> builds = await GetMelonBuildsAsync();
 
-        List<string> labels = ["Latest release (default)", .. builds.Select(b => b.DisplayName), "Local melon_data zip..."];
+        // The first ones aren't in builds
+        List<string> labels = GameVersion == null ? ["Latest release (default)"] : [$"{GameVersion} (default for this game)", "Latest release"];
+        int firstBuild = labels.Count;
+        labels.AddRange([.. builds.Select(b => b.DisplayName), "Local melon_data zip..."]);
         string title = builds.Count == 0 ? "MelonLoader version (couldn't reach GitHub)" : "MelonLoader version";
 
         int choice = await PopupHelper.Choose(title, labels);
         if (choice < 0)
             return;
 
-        if (choice == 0)
-            SetOptions(Options with { MelonBuild = null, MelonDataFile = null });
+        if (choice < firstBuild)
+            SetOptions(Options with { MelonBuild = null, MelonDataFile = null, LatestRelease = choice == 1 });
         else if (choice == labels.Count - 1)
             await ChooseLocalMelonData();
         else
         {
-            MelonDataBuild build = builds[choice - 1];
+            MelonDataBuild build = builds[choice - firstBuild];
             if (build.Kind == MelonDataKind.Nightly && !_nightlyWarningShown)
             {
                 if (!await PopupHelper.TwoAnswerQuestion("Nightly builds are automatic builds of MelonLoader's development branches. They are untested and may not work at all. Use one?", "Nightly Build", "Use It", "Cancel"))
@@ -258,7 +339,7 @@ public class PatchAppPageViewModel : BindableObject
                 _nightlyWarningShown = true;
             }
 
-            SetOptions(Options with { MelonBuild = build, MelonDataFile = null });
+            SetOptions(Options with { MelonBuild = build, MelonDataFile = null, LatestRelease = false });
         }
     }
 
@@ -280,7 +361,7 @@ public class PatchAppPageViewModel : BindableObject
         }
 
         AppLog.Info($"Selected local MelonLoader data [ {result.FullPath} ]: {inspection.Summary}");
-        SetOptions(Options with { MelonBuild = null, MelonDataFile = result.FullPath });
+        SetOptions(Options with { MelonBuild = null, MelonDataFile = result.FullPath, LatestRelease = false });
     }
 
     private async Task ChooseUnityDependencies()
@@ -315,7 +396,7 @@ public class PatchAppPageViewModel : BindableObject
         SetOptions(Options with { UnityDependenciesFile = result.FullPath });
     }
 
-    private static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
+    internal static async Task<FileResult?> PickFile(Dictionary<DevicePlatform, IEnumerable<string>> types)
     {
         try
         {

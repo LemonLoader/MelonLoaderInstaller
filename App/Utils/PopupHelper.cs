@@ -50,6 +50,15 @@ public static class PopupHelper
         });
     }
 
+    /// <summary>
+    /// Asks for a line of text. Null if cancelled.
+    /// </summary>
+    public static Task<string?> Ask(string message, string title, string initialValue = "")
+    {
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+            CurrentPage is Page page ? await page.DisplayPromptAsync(title, message, initialValue: initialValue) : null);
+    }
+
     public static Task<bool> TwoAnswerQuestion(string message, string title, string yes, string no)
     {
 #if DEBUG

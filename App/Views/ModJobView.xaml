@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:services="clr-namespace:MelonLoader.Installer.App.Services"
+             x:Class="MelonLoader.Installer.App.Views.ModJobView"
+             x:DataType="services:ModJob"
+             IsVisible="{Binding IsVisible}">
+    <Border Style="{StaticResource Card}" Background="{StaticResource Raised}" Margin="20,8,20,12" Padding="14,12" AutomationId="ModJob">
+        <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto, Auto, Auto" RowSpacing="5">
+            <Label Text="{Binding Title}"
+                   Style="{StaticResource ItemTitle}" />
+            <Label Grid.Column="1"
+                   Text="{Binding Count}"
+                   IsVisible="{Binding IsRunning}"
+                   TextColor="{StaticResource ExtraLight}"
+                   FontSize="12" />
+            <Label Grid.Column="1"
+                   Text="✕"
+                   IsVisible="{Binding IsFinished}"
+                   TextColor="{StaticResource Light}"
+                   Padding="8,0">
+                <Label.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                </Label.GestureRecognizers>
+            </Label>
+            <Label Grid.Row="1"
+                   Grid.ColumnSpan="2"
+                   Text="{Binding Detail}"
+                   TextColor="{StaticResource ExtraLight}"
+                   FontSize="12"
+                   LineBreakMode="WordWrap" />
+            <ProgressBar Grid.Row="2"
+                         Grid.ColumnSpan="2"
+                         Progress="{Binding Fraction}"
+                         IsVisible="{Binding IsRunning}"
+                         ProgressColor="{StaticResource Light}" />
+            <Label Grid.Row="3"
+                   Text="Show log  ›"
+                   Style="{StaticResource Link}"
+                   FontSize="12">
+                <Label.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ShowLogCommand}" />
+                </Label.GestureRecognizers>
+            </Label>
+        </Grid>
+    </Border>
+</ContentView>
