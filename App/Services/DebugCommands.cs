@@ -29,6 +29,7 @@ public static class DebugCommands
           refresh               rescan apps
           mods [installed] [search]   list the selected game's mods (needs the Mods tab opened once)
           modsort <downloads|updated|name|author>   change the order of the mods
+          modplugin <owner/repo>   add a plugin the mod index recommends for the selected game
           modinstall <id> | modremove <id> | modopen <id>
           modupdate             update all mods
           modsource <owner/repo>|thunderstore <community>   add a source to the selected game
@@ -73,7 +74,8 @@ public static class DebugCommands
             }
             else if (key == "melon")
             {
-                if (value == "latest")
+                options = options with { LatestRelease = value == "latest" };
+                if (value is "latest" or "default")
                     options = options with { MelonBuild = null, MelonDataFile = null };
                 else if (File.Exists(value))
                     options = options with { MelonBuild = null, MelonDataFile = value };
@@ -306,6 +308,12 @@ public static class DebugCommands
                 Reply($"sorted by {arg}");
                 break;
 
+            case "modplugin":
+                if (DebugHooks.AddRecommendedPlugin != null)
+                    await DebugHooks.AddRecommendedPlugin(arg);
+                Reply($"plugins: {string.Join(", ", Plugin.Loaded.Select(p => p.Name))}");
+                break;
+
             case "modfile":
                 if (ModManager.Current is { } receiver)
                     await ModManager.InstallFileAsync(receiver, arg);
@@ -405,7 +413,9 @@ public static class DebugCommands
 
     private static bool Select(string packageName)
     {
-        var data = UnityApplicationFinder.FromPackageName(packageName);
+        // The made-up game of modfake isn't in the list
+        var data = UnityApplicationFinder.FromPackageName(packageName)
+            ?? (PatchAppPageViewModel.CurrentAppData.PackageName == packageName ? PatchAppPageViewModel.CurrentAppData : null);
         if (data == null || !PatchAppPageViewModel.TrySelectApp(data))
             return false;
 
@@ -432,6 +442,7 @@ public static class DebugHooks
     public static Action<bool, string>? ShowMods { get; set; }
     public static Action? RefreshPlugins { get; set; }
     public static Action<Core.Mods.ModSort>? SortMods { get; set; }
+    public static Func<string, Task>? AddRecommendedPlugin { get; set; }
     public static bool? AutoAnswer { get; set; }
 }
 #endif

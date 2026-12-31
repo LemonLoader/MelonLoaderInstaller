@@ -99,8 +99,7 @@ public static class ModManager
     {
         (IModStorage storage, string location, string? version, bool isQuest) = await OpenAsync(app, cancellationToken);
 
-        ModIndexResult[] indexes = await Task.WhenAll(Indexes.Select(i => LoadIndex(i, app.PackageName, cancellationToken)));
-        ModGame game = ModGame.Merge(indexes.Where(i => i.Game != null).Select(i => (i.Location, i.Game!)).ToList());
+        (ModGame game, IReadOnlyList<ModIndexResult> indexes) = await LoadGameAsync(app.PackageName, cancellationToken);
         if (game.Name.Length == 0)
             game.Name = app.AppName;
 
@@ -121,6 +120,15 @@ public static class ModManager
         };
         await LoadInstalledAsync(mods, cancellationToken);
         return mods;
+    }
+
+    /// <summary>
+    /// What all indexes together say about a game. Ones that fail are only reported in the results.
+    /// </summary>
+    internal static async Task<(ModGame Game, IReadOnlyList<ModIndexResult> Indexes)> LoadGameAsync(string packageName, CancellationToken cancellationToken = default)
+    {
+        ModIndexResult[] indexes = await Task.WhenAll(Indexes.Select(i => LoadIndex(i, packageName, cancellationToken)));
+        return (ModGame.Merge(indexes.Where(i => i.Game != null).Select(i => (i.Location, i.Game!)).ToList()), indexes);
     }
 
     private static async Task<ModIndexResult> LoadIndex(string location, string packageName, CancellationToken cancellationToken)

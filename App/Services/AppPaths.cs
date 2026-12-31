@@ -75,6 +75,11 @@ public static class AppPaths
     public static string ModTempDirectory => Path.Combine(FileSystem.Current.CacheDirectory, "mod_downloads");
 
     /// <summary>
+    /// Plugins downloaded from the repositories in the mod index.
+    /// </summary>
+    public static string PluginCacheDirectory => Path.Combine(FileSystem.Current.CacheDirectory, "plugins");
+
+    /// <summary>
     /// Mod sources the user added, one file per game.
     /// </summary>
     public static string UserModSourcesFor(string packageName) =>

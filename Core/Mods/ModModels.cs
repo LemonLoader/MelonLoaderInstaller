@@ -34,6 +34,15 @@ public sealed class ModGame
     public List<string> Packages { get; set; } = [];
     public List<ModSourceConfig> Sources { get; set; } = [];
 
+    /// <summary>
+    /// The LemonLoader version to patch in: a release tag, "nightly", or "nightly:" and a branch, #run or commit. Null for the latest release.
+    /// See <see cref="MelonDataCatalog.FindAsync"/>.
+    /// </summary>
+    public string? LemonVersion { get; set; }
+
+    /// <summary>Installer plugins (custom patches) to offer when patching the game.</summary>
+    public List<ModPluginConfig> Plugins { get; set; } = [];
+
     /// <summary>Dependency keys that aren't mods to install, such as MelonLoader itself.</summary>
     public List<string> IgnoreDependencies { get; set; } = [];
 
@@ -76,6 +85,8 @@ public sealed class ModGame
                 return colon > 0 && ids.TryGetValue(id[..colon], out string? source) ? source + id[colon..] : id;
             }
 
+            merged.LemonVersion ??= game.LemonVersion;
+            merged.Plugins.AddRange(game.Plugins.Where(p => !merged.Plugins.Any(m => m.Repo.Equals(p.Repo, StringComparison.OrdinalIgnoreCase))));
             merged.Packages = merged.Packages.Union(game.Packages).ToList();
             merged.IgnoreDependencies = merged.IgnoreDependencies.Union(game.IgnoreDependencies, StringComparer.OrdinalIgnoreCase).ToList();
             foreach ((string source, ModSourceContents contents) in game.Cache)
@@ -145,6 +156,35 @@ public sealed class ModSourceConfig
 
     [JsonIgnore]
     public string DisplayName => Name ?? (Type == Thunderstore ? $"Thunderstore · {Community}" : Repo ?? Id);
+}
+
+/// <summary>
+/// A GitHub repository with an installer plugin in its releases.
+/// </summary>
+public sealed class ModPluginConfig
+{
+    /// <summary>"owner/repo".</summary>
+    public string Repo { get; set; } = "";
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+
+    /// <summary>Regex for the release's .dll. The first one without it.</summary>
+    public string? Asset { get; set; }
+    public bool Prerelease { get; set; }
+
+    [JsonIgnore]
+    public string DisplayName => Name ?? Repo[(Repo.IndexOf('/') + 1)..];
+
+    /// <summary>The same repository as a source, to look up its latest release.</summary>
+    public ModSourceConfig ToSource() => new()
+    {
+        Id = Repo,
+        Type = ModSourceConfig.GitHub,
+        Name = Name,
+        Repo = Repo,
+        Asset = Asset ?? @"\.dll$",
+        Prerelease = Prerelease,
+    };
 }
 
 /// <summary>

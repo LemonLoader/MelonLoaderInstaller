@@ -224,6 +224,35 @@
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
 
+                            <VerticalStackLayout IsVisible="{Binding HasPresetPlugins}"
+                                                 Margin="0,8,0,0">
+                                <Label Text="Recommended for this game"
+                                       TextColor="{StaticResource Muted}"
+                                       FontSize="12" />
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding PresetPlugins}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:PatchAppPageViewModel+PresetPluginItem">
+                                            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8" Padding="0,4">
+                                                <VerticalStackLayout>
+                                                    <Label Text="{Binding Name}"
+                                                           TextColor="{StaticResource Light}"
+                                                           FontSize="14" />
+                                                    <Label Text="{Binding Detail}"
+                                                           TextColor="{StaticResource Muted}"
+                                                           FontSize="12"
+                                                           LineBreakMode="WordWrap" />
+                                                </VerticalStackLayout>
+                                                <Button Grid.Column="1"
+                                                        Text="Add"
+                                                        Style="{StaticResource SmallButton}"
+                                                        VerticalOptions="Center"
+                                                        Command="{Binding AddCommand}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+
                             <Label x:Name="CustomPatchButton"
                                    AutomationId="CustomPatchButton"
                                    Text="Add a custom patch (.dll)"

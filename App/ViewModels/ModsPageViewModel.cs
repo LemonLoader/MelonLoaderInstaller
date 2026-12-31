@@ -275,7 +275,7 @@ public class ModsPageViewModel : BindableObject
         else if (Items.Count == 0 && _showsInstalled)
             SetMessage("No mods installed", "Mods you install, and .dll files you copy in yourself, show up here.");
         else if (Items.Count == 0)
-            SetMessage(mods.InIndex || failedIndexes.Length > 0 ? "No mods to show" : "No mod sources for this game yet", "You can add a GitHub repository or Thunderstore community yourself.", "Add source", OpenSources);
+            SetMessage(mods.Sources.Count > 0 || failedIndexes.Length > 0 ? "No mods to show" : "No mod sources for this game yet", "You can add a GitHub repository or Thunderstore community yourself.", "Add source", OpenSources);
         NotifyAll();
     }
 
