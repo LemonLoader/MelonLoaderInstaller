@@ -6,6 +6,12 @@ internal class GenerateCertificate : SyncPatchStep
 
     protected override bool Run(Patcher patcher)
     {
+        if (patcher.Args.SkipSigning)
+        {
+            patcher.Logger.Info("Skipping signing key generation (SkipSigning enabled)");
+            return true;
+        }
+
         SigningKey key;
         if (!string.IsNullOrEmpty(patcher.Args.SigningKeyPem))
         {

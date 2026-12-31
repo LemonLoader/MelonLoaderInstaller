@@ -60,9 +60,18 @@ public sealed class PatchSession
 
     public async Task<PatchOutcome> PatchAsync(PatchOptions options, CancellationToken cancellationToken = default)
     {
-        LoadSigningKey();
-        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
-            CheckUpdateInPlace(_data.APKPaths.First());
+        if (options.SkipSigning)
+        {
+            // With signature verification disabled (e.g. CorePatch), update in place so the game isn't uninstalled and keeps its data/OBBs.
+            _updateInPlace = _data.Source != UnityApplicationFinder.Source.File;
+            _logger.Info("Skip signing enabled: original signature is not replaced, installing in place");
+        }
+        else
+        {
+            LoadSigningKey();
+            if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+                CheckUpdateInPlace(_data.APKPaths.First());
+        }
 
         // Checked before any work, so restarting doesn't throw away a download or a half-finished patch
         if (!_updateInPlace && _data.Source == UnityApplicationFinder.Source.PackageManager && PermissionService.NeedsRestartForObbAccess && !ObbBackup.IsAccessible())
@@ -86,6 +95,7 @@ public sealed class PatchSession
         _logger.Info($"MelonLoader: {(options.UsesGameVersion ? "Default for this game" : options.MelonDataDescription)}");
         _logger.Info($"Unity dependencies: {options.UnityDependenciesDescription}");
         _logger.Info($"Game permissions: {options.PermissionsDescription}");
+        _logger.Info($"APK signing: {options.SigningDescription}");
 
         if (options.UnityDependenciesFile != null)
             CopyInput(options.UnityDependenciesFile, _unityDepsPath, "Unity dependencies");
@@ -107,7 +117,8 @@ public sealed class PatchSession
                 await ADBManager.PullFileToPath(apk, LocalApkPath(apk), cancellationToken);
             }
 
-            CheckUpdateInPlace(LocalApkPath(_data.APKPaths.First()));
+            if (!options.SkipSigning)
+                CheckUpdateInPlace(LocalApkPath(_data.APKPaths.First()));
         }
 
         Phase("Detecting Unity version");
@@ -122,7 +133,7 @@ public sealed class PatchSession
             await BackupAppData();
 
         Phase("Patching");
-        bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, cancellationToken);
+        bool patched = await RunPatcher(unityVersion, options.EffectivePermissions, options.SkipSigning, cancellationToken);
         TryDeleteFile(_melonDataPath);
         TryDeleteFile(_unityDepsPath);
         if (!patched)
@@ -135,6 +146,8 @@ public sealed class PatchSession
         APKInstaller installer = new(_data, _logger);
         if (!await installer.ReinstallAsync(_apkOutputPath, _updateInPlace, cancellationToken))
         {
+            if (options.SkipSigning)
+                return PatchOutcome.Failed("The app was patched but couldn't be installed. The installed copy wasn't changed. \"Skip APK signing\" only works on devices with signature checks turned off (e.g. with CorePatch); if this isn't one, turn it off under Advanced options and patch again.");
             if (_updateInPlace)
                 return PatchOutcome.Failed("The app was patched but couldn't be installed. The installed copy wasn't changed. Check the log for details.");
 
@@ -142,14 +155,10 @@ public sealed class PatchSession
             return PatchOutcome.Failed("The app was patched but couldn't be installed. Check the log for details; the original APKs are backed up and can be restored.");
         }
 
-        // An in-place update leaves the data alone; only put back OBBs a failed earlier patch may have left in the backup.
-        if (!_updateInPlace || _data.Source == UnityApplicationFinder.Source.PackageManager)
+        if (_updateInPlace)
+            await RestoreLeftoverObbs();
+        else
             await RestoreAppData();
-        else if (_data.Source == UnityApplicationFinder.Source.ADB)
-        {
-            Phase("Restoring app assets");
-            await RestoreObbsOverAdb();
-        }
 
         // The patched APKs are installed now; don't leave possibly gigabytes of copies behind.
         TryDeleteDirectory(_apkOutputPath);
@@ -167,10 +176,25 @@ public sealed class PatchSession
         _logger.Debug($"Restoring from [ {backupDir} ]");
         Directory.CreateDirectory(_tempPath);
 
+        APKInstaller installer = new(_data, _logger);
+        if (await HasSignatureOf(backupDir))
+        {
+            _logger.Info("The installed copy has the original signature: restoring in place, game data is kept");
+            Phase("Installing original app");
+            if (await installer.ReinstallAsync(backupDir, asUpdate: true, cancellationToken))
+            {
+                await RestoreLeftoverObbs();
+                return new PatchOutcome(true, "Successfully restored the app.");
+            }
+
+            // E.g. the game was updated since the backup was made
+            if (!await PopupHelper.TwoAnswerQuestion("The original couldn't be installed over the patched game. Uninstall the game first? Save data that can't be backed up is lost.", "Couldn't Restore in Place", "Uninstall", "Stop"))
+                return PatchOutcome.Failed("The app wasn't restored. The installed copy wasn't changed.");
+        }
+
         await BackupAppData();
 
         Phase("Installing original app");
-        APKInstaller installer = new(_data, _logger);
         if (!await installer.ReinstallAsync(backupDir, cancellationToken: cancellationToken))
         {
             await RecoverObbsAfterFailure();
@@ -180,6 +204,34 @@ public sealed class PatchSession
         await RestoreAppData();
 
         return new PatchOutcome(true, "Successfully restored the app.");
+    }
+
+    /// <summary>
+    /// Whether the installed copy is signed like the APKs in <paramref name="backupDir"/>, so those can be installed over it.
+    /// True after patching with <see cref="PatchOptions.SkipSigning"/>.
+    /// </summary>
+    private async Task<bool> HasSignatureOf(string backupDir)
+    {
+        try
+        {
+            string baseApk = Path.Combine(backupDir, "base.apk");
+            if (!File.Exists(baseApk))
+                return false;
+
+            IReadOnlyList<byte[]> original = ApkSignature.GetSignerCertificates(baseApk);
+#if ANDROID
+            await Task.CompletedTask;
+            IReadOnlyList<byte[]> installed = ApkSignature.GetSignerCertificates(_data.APKPaths.First());
+            return installed.Count > 0 && installed.All(i => original.Any(o => o.AsSpan().SequenceEqual(i)));
+#else
+            return await ADBManager.IsSignedWith(_data.PackageName, original);
+#endif
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or AdbException)
+        {
+            _logger.Warning($"Couldn't compare the installed copy's signature with the backup's: {ex.Message}");
+            return false;
+        }
     }
 
     private void LoadSigningKey()
@@ -379,7 +431,7 @@ public sealed class PatchSession
         }
     }
 
-    private async Task<bool> RunPatcher(UnityVersion unityVersion, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
+    private async Task<bool> RunPatcher(UnityVersion unityVersion, IReadOnlySet<string> permissions, bool skipSigning, CancellationToken cancellationToken)
     {
         string targetApkPath;
         string libraryApkPath;
@@ -406,7 +458,8 @@ public sealed class PatchSession
             unityVersion, _data.PackageName, _data.APKPaths.Length > 1)
         {
             Permissions = permissions,
-            SigningKeyPem = _storedKey?.Pem,
+            SigningKeyPem = skipSigning ? null : _storedKey?.Pem,
+            SkipSigning = skipSigning,
         };
 
         Patcher patcher = new(arguments, _logger);
@@ -558,6 +611,20 @@ public sealed class PatchSession
     }
 
     private static string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0.0} KB";
+
+    /// <summary>
+    /// After an in-place install, which leaves the data alone: puts back OBBs a failed earlier patch may have left in the backup.
+    /// </summary>
+    private async Task RestoreLeftoverObbs()
+    {
+        if (_data.Source == UnityApplicationFinder.Source.PackageManager)
+            await RestoreAppData();
+        else if (_data.Source == UnityApplicationFinder.Source.ADB)
+        {
+            Phase("Restoring app assets");
+            await RestoreObbsOverAdb();
+        }
+    }
 
     private async Task RestoreAppData()
     {

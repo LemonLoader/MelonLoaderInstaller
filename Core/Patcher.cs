@@ -87,6 +87,9 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
             Info.CreateDirectories();
             CopyInputApks();
 
+            if (Args.SkipSigning && !CaptureOriginalSigningBlocks())
+                return false;
+
             for (int i = 0; i < steps.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -118,6 +121,36 @@ public class Patcher(PatchArguments arguments, IPatchLogger logger, HttpClient? 
         }
 
         Logger.Info($"Patcher finished in {total.Elapsed.TotalSeconds:0.0}s");
+        return true;
+    }
+
+    private bool CaptureOriginalSigningBlocks()
+    {
+        List<string> targets = [Info.OutputBaseApkPath];
+        if (Args.IsSplit && Info.OutputLibApkPath != null)
+            targets.Add(Info.OutputLibApkPath);
+
+        foreach (string apk in targets)
+        {
+            try
+            {
+                if (ApkSignature.ExtractRawSigningBlock(apk) is byte[] raw)
+                {
+                    Info.OriginalSigningBlocks[apk] = raw;
+                    Logger.Debug($"Captured original APK Signing Block from [ {Path.GetFileName(apk)} ] ({raw.Length} bytes)");
+                }
+                else
+                {
+                    Logger.Debug($"No V2/V3 APK Signing Block in [ {Path.GetFileName(apk)} ] (V1-only or unsigned)");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Couldn't read the original signature of [ {Path.GetFileName(apk)} ], so it can't be kept", ex);
+                return false;
+            }
+        }
+
         return true;
     }
 

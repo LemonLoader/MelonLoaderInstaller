@@ -1,3 +1,4 @@
+using MelonLoader.Installer.Core.Utilities.Signing;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -45,6 +46,42 @@ public static class ApkSignature
         return certificates;
     }
 
+    /// <summary>
+    /// Extracts the complete raw APK Signing Block (including leading size, ID-value pairs, trailing size, and magic)
+    /// from an APK, or null if the APK has no v2/v3 signing block.
+    /// </summary>
+    public static byte[]? ExtractRawSigningBlock(string apkPath)
+    {
+        using FileStream stream = File.OpenRead(apkPath);
+        if (!TryLocateSigningBlock(stream, out long blockStart, out long totalSize))
+            return null;
+
+        byte[] raw = new byte[totalSize];
+        stream.Seek(blockStart, SeekOrigin.Begin);
+        stream.ReadExactly(raw);
+        return raw;
+    }
+
+    /// <summary>
+    /// Inserts a previously extracted raw APK Signing Block directly before the Central Directory and updates EOCD.
+    /// </summary>
+    public static void InjectRawSigningBlock(string apkPath, byte[] rawSigningBlock)
+    {
+        FileStream fs = new(apkPath, FileMode.Open, FileAccess.ReadWrite);
+        using FileMemory memory = new(fs);
+        EndOfCentralDirectory eocd = EndOfCentralDirectory.Find(memory, out long eocdPosition);
+        long cd = eocd.OffsetOfCD;
+
+        memory.Position = cd;
+        byte[] centralDirectory = memory.ReadBytes(checked((int)(eocdPosition - cd)));
+        fs.SetLength(cd);
+        memory.Position = cd;
+        memory.WriteBytes(rawSigningBlock);
+        eocd.OffsetOfCD = APKAligner.ToZipOffset(memory.Position);
+        memory.WriteBytes(centralDirectory);
+        eocd.Write(memory);
+    }
+
     // signers: [len-prefixed signer]*; signer: [len-prefixed signed data] ...; signed data: [len-prefixed digests][len-prefixed certificates] ...
     // v2 and v3 share this prefix.
     private static void ReadSigners(ReadOnlySpan<byte> value, List<byte[]> certificates)
@@ -80,6 +117,21 @@ public static class ApkSignature
     /// </summary>
     private static byte[]? FindSigningBlock(FileStream stream)
     {
+        if (!TryLocateSigningBlock(stream, out long blockStart, out long totalSize))
+            return null;
+
+        long pairsLength = totalSize - 8 - 24;
+        byte[] pairs = new byte[pairsLength];
+        stream.Seek(blockStart + 8, SeekOrigin.Begin);
+        stream.ReadExactly(pairs);
+        return pairs;
+    }
+
+    private static bool TryLocateSigningBlock(FileStream stream, out long blockStart, out long totalSize)
+    {
+        blockStart = 0;
+        totalSize = 0;
+
         // End of central directory: 22 bytes plus a comment of up to 64 KiB
         int tailLength = (int)Math.Min(stream.Length, 22 + 0xFFFF);
         byte[] tail = new byte[tailLength];
@@ -101,23 +153,29 @@ public static class ApkSignature
 
         long centralDirectory = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocd + 16));
         if (centralDirectory < 24 + 8)
-            return null;
+            return false;
 
         // Footer: block size (8 bytes) + magic (16 bytes)
         byte[] footer = new byte[24];
         stream.Seek(centralDirectory - 24, SeekOrigin.Begin);
         stream.ReadExactly(footer);
         if (!footer.AsSpan(8).SequenceEqual(BlockMagic))
-            return null;
+            return false;
 
         long blockSize = BinaryPrimitives.ReadInt64LittleEndian(footer);
         long pairsLength = blockSize - 24;
         if (pairsLength < 0 || pairsLength > 64 * 1024 * 1024 || centralDirectory - 24 - pairsLength < 8)
             throw new InvalidDataException("Invalid APK signing block size.");
 
-        byte[] pairs = new byte[pairsLength];
-        stream.Seek(centralDirectory - 24 - pairsLength, SeekOrigin.Begin);
-        stream.ReadExactly(pairs);
-        return pairs;
+        totalSize = blockSize + 8;
+        blockStart = centralDirectory - totalSize;
+
+        byte[] headerSizeBytes = new byte[8];
+        stream.Seek(blockStart, SeekOrigin.Begin);
+        stream.ReadExactly(headerSizeBytes);
+        if (BinaryPrimitives.ReadInt64LittleEndian(headerSizeBytes) != blockSize)
+            throw new InvalidDataException("Mismatched APK signing block header/footer size.");
+
+        return true;
     }
 }

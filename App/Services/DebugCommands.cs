@@ -19,9 +19,9 @@ public static class DebugCommands
           apps                  list discovered Unity apps
           tab <apps|permissions|patcher|devices>
           select <package>      select an app and open the Patcher tab
-          patch <package> [melon=<latest|nightly|tag|path>] [deps=<path>]
+          patch <package> [melon=<latest|nightly|tag|path>] [deps=<path>] [skipsign=<true|false>]
                                 without options, uses the Patcher page's advanced options
-          options [melon=...] [deps=...] [perms=default|none|id,id]|reset   set the Patcher page's advanced options
+          options [melon=...] [deps=...] [perms=default|none|id,id] [skipsign=true|false]|reset   set the Patcher page's advanced options
           restore <package>
           patchfile <apkPath>   patch a local APK file
           devices               (Windows) list ADB devices
@@ -55,6 +55,15 @@ public static class DebugCommands
 
             if (key == "deps")
                 options = options with { UnityDependenciesFile = value };
+            else if (key == "skipsign")
+            {
+                if (!bool.TryParse(value, out bool skipSigning))
+                {
+                    Reply($"invalid skipsign value '{value}', expected true or false");
+                    return null;
+                }
+                options = options with { SkipSigning = skipSigning };
+            }
             else if (key == "perms")
             {
                 // perms=default, perms=none, or perms=microphone,bluetooth,...
@@ -186,7 +195,7 @@ public static class DebugCommands
                 if (newOptions != null)
                 {
                     PatchAppPageViewModel.Options = arg.Trim() == "reset" ? PatchOptions.Default : newOptions;
-                    Reply($"options: MelonLoader = {PatchAppPageViewModel.Options.MelonDataDescription}; Unity dependencies = {PatchAppPageViewModel.Options.UnityDependenciesDescription}; permissions = {PatchAppPageViewModel.Options.PermissionsDescription}");
+                    Reply($"options: MelonLoader = {PatchAppPageViewModel.Options.MelonDataDescription}; Unity dependencies = {PatchAppPageViewModel.Options.UnityDependenciesDescription}; permissions = {PatchAppPageViewModel.Options.PermissionsDescription}; signing = {PatchAppPageViewModel.Options.SigningDescription}");
                 }
                 break;
 
