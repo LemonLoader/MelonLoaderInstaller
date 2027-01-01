@@ -84,9 +84,4 @@ public static class AppPaths
     /// </summary>
     public static string UserModSourcesFor(string packageName) =>
         Path.Combine(FileSystem.Current.AppDataDirectory, "mod_sources", string.Concat(packageName.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')) + ".json");
-
-    /// <summary>
-    /// Cached copy of the remote package warnings, used when GitHub can't be reached.
-    /// </summary>
-    public static string PackageWarningsCache => Path.Combine(FileSystem.Current.AppDataDirectory, "package_warnings.json");
 }

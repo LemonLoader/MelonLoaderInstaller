@@ -199,7 +199,7 @@ public class PatchAppPageViewModel : BindableObject
     /// <summary>
     /// Looks up what the mod index sets for the selected game; call when the page appears.
     /// </summary>
-    public async Task LoadPresetAsync()
+    public async Task<GamePreset> LoadPresetAsync()
     {
         string package = CurrentAppData.Source == UnityApplicationFinder.Source.None ? "" : CurrentAppData.PackageName;
         if (_presetPackage != package)
@@ -211,6 +211,7 @@ public class PatchAppPageViewModel : BindableObject
         GamePreset preset = await GamePresets.GetAsync(package);
         if (_presetPackage == package)
             ShowPreset(preset);
+        return preset;
     }
 
     private void ShowPreset(GamePreset preset)

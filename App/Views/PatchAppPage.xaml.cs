@@ -27,7 +27,7 @@ public partial class PatchAppPage : ContentPage
         RestoreAPKButton.IsVisible = data.HasBackup;
         PatchAppPageViewModel viewModel = (PatchAppPageViewModel)BindingContext;
         viewModel.RefreshPlugins();
-        _ = viewModel.LoadPresetAsync();
+        Task<GamePreset> presetTask = viewModel.LoadPresetAsync();
 
         if (_lastWarnedPackage == data.PackageName || data.Source == UnityApplicationFinder.Source.None)
             return;
@@ -45,8 +45,9 @@ public partial class PatchAppPage : ContentPage
                 : "The game has to be reinstalled to patch it, which deletes its data, including any downloaded game data (OBBs) and saves. This installer can't back these up on this device. Back them up with a PC first if they matter to you.", "Warning");
 #endif
 
-        await PackageWarningManager.Retrieve();
-        if (PackageWarningManager.AvailableWarnings.TryGetValue(data.PackageName, out string? warning) && !string.IsNullOrWhiteSpace(warning))
-            await PopupHelper.Alert(warning, "Warning");
+        GamePreset preset = await presetTask;
+        // Another game can be selected by the time the index has loaded
+        if (preset.Warnings.Count > 0 && PatchAppPageViewModel.CurrentAppData.PackageName == data.PackageName)
+            await PopupHelper.Alert(string.Join("\n\n", preset.Warnings), "Warning");
     }
 }

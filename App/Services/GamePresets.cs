@@ -10,10 +10,11 @@ namespace MelonLoader.Installer.App.Services;
 /// What the mod indexes say about patching a game.
 /// </summary>
 /// <param name="LemonVersion">See <see cref="ModGame.LemonVersion"/>.</param>
+/// <param name="Warnings">See <see cref="ModGame.PatchWarnings"/>.</param>
 /// <param name="Problem">Why an index couldn't be loaded; something may be missing then.</param>
-public sealed record GamePreset(string? LemonVersion, IReadOnlyList<ModPluginConfig> Plugins, string? Problem)
+public sealed record GamePreset(string? LemonVersion, IReadOnlyList<ModPluginConfig> Plugins, IReadOnlyList<string> Warnings, string? Problem)
 {
-    public static GamePreset None { get; } = new(null, [], null);
+    public static GamePreset None { get; } = new(null, [], [], null);
 }
 
 /// <summary>
@@ -42,7 +43,7 @@ public static class GamePresets
         try
         {
             (ModGame game, IReadOnlyList<ModIndexResult> indexes) = await Task.Run(() => ModManager.LoadGameAsync(packageName)).WaitAsync(_timeout);
-            GamePreset preset = new(game.LemonVersion, game.Plugins, indexes.FirstOrDefault(i => i.Problem != null)?.Problem);
+            GamePreset preset = new(game.LemonVersion, game.Plugins, game.PatchWarnings, indexes.FirstOrDefault(i => i.Problem != null)?.Problem);
             if (preset.Problem == null)
                 _cache[key] = (DateTime.UtcNow, preset);
             return preset;

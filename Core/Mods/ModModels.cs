@@ -40,6 +40,9 @@ public sealed class ModGame
     /// </summary>
     public string? LemonVersion { get; set; }
 
+    /// <summary>Shown when the game is selected for patching.</summary>
+    public List<string> PatchWarnings { get; set; } = [];
+
     /// <summary>Installer plugins (custom patches) to offer when patching the game.</summary>
     public List<ModPluginConfig> Plugins { get; set; } = [];
 
@@ -86,6 +89,7 @@ public sealed class ModGame
             }
 
             merged.LemonVersion ??= game.LemonVersion;
+            merged.PatchWarnings = merged.PatchWarnings.Union(game.PatchWarnings).ToList();
             merged.Plugins.AddRange(game.Plugins.Where(p => !merged.Plugins.Any(m => m.Repo.Equals(p.Repo, StringComparison.OrdinalIgnoreCase))));
             merged.Packages = merged.Packages.Union(game.Packages).ToList();
             merged.IgnoreDependencies = merged.IgnoreDependencies.Union(game.IgnoreDependencies, StringComparer.OrdinalIgnoreCase).ToList();
